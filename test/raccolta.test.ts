@@ -1,10 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 process.env.DATI_LOCALI = "memory://"
-delete process.env.DATABASE_URL; delete process.env.VOYAGE_API_KEY
+delete process.env.DATABASE_URL; delete process.env.ANTHROPIC_API_KEY
 process.env.MAX_ANALISI_GIORNO = "2"
 const { q, leggi } = await import("../src/lib/db.ts")
-const { raccogli, collega, analizzaNuove, unisci } = await import("../src/lib/raccolta.ts")
+const { raccogli, collega, analizzaNuove } = await import("../src/lib/raccolta.ts")
 
 const voce = (sito: string, n: number, titolo: string) => `<item><title>${titolo}</title><link>https://${sito}/${n}</link><description>${"testo ".repeat(300)}</description><pubDate>${new Date(Date.now() - 3600_000).toUTCString()}</pubDate></item>`
 const feed: Record<string, string> = {}
@@ -49,13 +49,12 @@ test("raccoglie, raggruppa, analizza, toglie gli estranei e rispetta il tetto", 
   assert.equal((await raccogli()).nuovi, 1)
   assert.equal((await q(`SELECT tema FROM articoli WHERE fonte_id = 'cibo'`))[0].tema, "food")
   await collega()
-  const due = await q<{ id: number; titolo: string }>(`SELECT n.id, min(a.titolo) AS titolo FROM notizie n JOIN articoli a ON a.notizia_id = n.id WHERE NOT a.escluso GROUP BY n.id HAVING count(*) = 1 ORDER BY n.id LIMIT 2`)
-  const prima = (await q(`SELECT 1 FROM notizie`)).length
-  const trova = async (titoli: string[]) => [[...due.map(d => titoli.indexOf(d.titolo) + 1), 9999]]
-  assert.equal(await unisci(trova), 1)
-  assert.equal((await q(`SELECT 1 FROM notizie`)).length, prima - 1)
-  assert.equal((await q(`SELECT 1 FROM articoli WHERE notizia_id = $1`, [due[0].id])).length, 2)
-  assert.equal(await unisci(async () => { throw new Error("non si richiama senza notizie nuove") }), 0)
+  // Un articolo inglese entra nella notizia italiana grazie alla traduzione
+  await q(`INSERT INTO fonti (id, nome, lingua, feed) VALUES ('en', 'en', 'en', '[{"url":"https://en/rss"}]')`)
+  feed["https://en/rss"] = voce("en", 1, "Deadly avalanche buries village")
+  await raccogli()
+  await collega(async t => t.map(() => "Valanga travolge villaggio nel Kashmir\ntesto"))
+  assert.equal((await q(`SELECT notizia_id FROM articoli WHERE fonte_id = 'en'`))[0].notizia_id, n.id)
   assert.ok((await leggi("analisi_giorno"))?.endsWith(" 3"))
   assert.equal((await analizzaNuove(30, finta() as never)).analizzate, 0, "tetto raggiunto")
 })

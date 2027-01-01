@@ -18,8 +18,8 @@ test("legge Atom e corregge date future", () => {
 })
 test("rifiuta indirizzi non web", () => { assert.equal(indirizzo("javascript:alert(1)"), null) })
 
-const art = (id: number, fonte: string, titolo: string, ore = 0, vettore?: number[]): Articolo => ({ id, fonte, titolo, testo: "", data: new Date(+adesso - ore * 3600_000), vettore })
-const riempi = Array.from({ length: 12 }, (_, i) => art(100 + i, "Z", `Argomento${i} diverso${i} qualunque${i}`))
+const art = (id: number, fonte: string, titolo: string, ore = 0): Articolo => ({ id, fonte, titolo, testo: "", data: new Date(+adesso - ore * 3600_000) })
+const riempi = Array.from({ length: 12 }, (_, i) => art(100 + i, "Z", ["a", "b", "c"].map(x => x + String.fromCharCode(97 + i) + "parola").join(" ")))
 const insieme = (g: ReturnType<typeof raggruppa>, a: number, b: number) => g.some(x => x.articoli.some(y => y.id === a) && x.articoli.some(y => y.id === b))
 
 test("unisce lo stesso evento e separa gli altri", () => {
@@ -29,9 +29,11 @@ test("unisce lo stesso evento e separa gli altri", () => {
 test("non unisce titoli simili lontani nel tempo", () => {
   assert.ok(!insieme(raggruppa([art(1, "A", "Terremoto in Turchia"), art(2, "B", "Terremoto in Turchia", 90), ...riempi]), 1, 2))
 })
-test("unisce lingue diverse con i vettori", () => {
-  const g = raggruppa([art(1, "ANSA", "Valanga su un villaggio", 0, [1, 0, 0.1]), art(2, "NYT", "Deadly avalanche smothers village", 0, [1, 0.1, 0]), art(3, "BBC", "Energy bills rise", 0, [0, 1, 0])])
-  assert.ok(insieme(g, 1, 2)); assert.ok(!insieme(g, 1, 3))
+test("fonde due notizie già note sullo stesso evento", () => {
+  const t = "Valanga travolge villaggio nel Kashmir"
+  const g = raggruppa([], [{ id: 1, articoli: [art(1, "A", t)] }, { id: 2, articoli: [art(2, "B", t), art(3, "C", t)] }, ...riempi.map(a => ({ id: a.id, articoli: [a] }))])
+  const unita = g.find(x => x.id === 2)!
+  assert.equal(unita.articoli.length, 3); assert.deepEqual(unita.assorbiti, [1]); assert.equal(g.length, 13)
 })
 test("conserva l'id delle notizie già note", () => {
   const g = raggruppa([art(2, "B", "Strage di migranti in Tunisia")], [{ id: 7, articoli: [art(1, "A", "Strage di migranti in Tunisia"), ...riempi.slice(0, 0)] }])

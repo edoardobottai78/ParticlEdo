@@ -4,7 +4,7 @@ import { scaricaTesto } from "./pagina.ts"
 import { chiaveTitolo, raggruppa, type Articolo, type Gruppo } from "./gruppi.ts"
 import type { Feed } from "./testate.ts"
 import { oreDaLeggere } from "./temi.ts"
-import { analizza, doppioni, haClaude, vettori, STILE_BASE, type Analisi } from "./ai.ts"
+import { analizza, haClaude, traduci, STILE_BASE, type Analisi } from "./ai.ts"
 
 type Fonte = { id: string; nome: string; feed: Feed[] }
 export type Esito = { nuovi: number; notizie: number; analizzate: number; avvisi: string[] }
@@ -38,23 +38,26 @@ export async function raccogli(): Promise<{ nuovi: number; avvisi: string[] }> {
   return { nuovi, avvisi }
 }
 
-type RigaArticolo = { id: number; notizia_id: number | null; fonte: string; titolo: string; testo: string; data: string; vettore: number[] | null }
+type RigaArticolo = { id: number; notizia_id: number | null; fonte: string; titolo: string; testo: string; data: string; lingua: string; tradotto: string | null }
 
-export async function collega(): Promise<string[]> {
+export async function collega(traduttore: typeof traduci | null = haClaude() ? traduci : null): Promise<string[]> {
   const avvisi: string[] = []
-  const righe = await q<RigaArticolo>(`SELECT a.id, a.notizia_id, f.nome AS fonte, a.titolo, a.testo, a.data, a.vettore
+  const righe = await q<RigaArticolo>(`SELECT a.id, a.notizia_id, f.nome AS fonte, a.titolo, a.testo, a.data, f.lingua, a.tradotto
     FROM articoli a JOIN fonti f ON f.id = a.fonte_id WHERE a.data > now() - interval '4 days' AND NOT a.escluso ORDER BY a.data`)
-  if (process.env.VOYAGE_API_KEY) {
-    const senza = righe.filter(r => !r.vettore)
-    try {
-      const v = await vettori(senza.map(r => `${r.titolo}\n${r.testo.slice(0, 1000)}`))
-      for (const [i, r] of senza.entries()) {
-        r.vettore = v[i]
-        await q(`UPDATE articoli SET vettore = $1::jsonb WHERE id = $2`, [JSON.stringify(v[i]), r.id])
-      }
-    } catch (e) { avvisi.push(`Raggruppamento fra lingue non disponibile: ${errore(e)}`) }
+  // Italiano e inglese non hanno parole in comune: i titoli inglesi si confrontano tradotti
+  const daTradurre = righe.filter(r => r.lingua === "en" && !r.tradotto)
+  if (traduttore && daTradurre.length) try {
+    const esito = await traduttore(daTradurre)
+    for (const [i, r] of daTradurre.entries()) if (esito[i]) {
+      r.tradotto = esito[i]
+      await q(`UPDATE articoli SET tradotto = $1 WHERE id = $2`, [r.tradotto, r.id])
+    }
+  } catch (e) { avvisi.push(`Le notizie in inglese non si uniscono a quelle italiane: ${errore(e)}`) }
+  const articolo = (r: RigaArticolo): Articolo => {
+    const [titolo, ...resto] = r.tradotto?.split("\n") ?? [r.titolo]
+    return { id: r.id, fonte: r.fonte, titolo, testo: r.tradotto ? resto.join(" ") : r.testo, data: new Date(r.data) }
   }
-  const articolo = (r: RigaArticolo): Articolo => ({ ...r, data: new Date(r.data) })
+  const originale = new Map(righe.map(r => [r.id, r.titolo]))
   const esistenti = new Map<number, Gruppo>()
   for (const r of righe) if (r.notizia_id) {
     const g = esistenti.get(r.notizia_id) ?? { id: r.notizia_id, articoli: [] }
@@ -64,39 +67,18 @@ export async function collega(): Promise<string[]> {
   const nuovi = new Set(liberi.map(a => a.id))
   for (const g of raggruppa(liberi, [...esistenti.values()])) {
     const aggiunti = g.articoli.filter(a => nuovi.has(a.id))
-    if (!aggiunti.length) continue
+    if (!aggiunti.length && !g.assorbiti?.length) continue
     const ultima = new Date(Math.max(...g.articoli.map(a => +a.data))).toISOString()
-    const id = g.id ?? (await q<{ id: number }>(`INSERT INTO notizie (titolo, aggiornata) VALUES ($1, $2) RETURNING id`, [g.articoli[0].titolo, ultima]))[0].id
+    const id = g.id ?? (await q<{ id: number }>(`INSERT INTO notizie (titolo, aggiornata) VALUES ($1, $2) RETURNING id`, [originale.get(g.articoli[0].id), ultima]))[0].id
     if (g.id) await q(`UPDATE notizie SET aggiornata = $1 WHERE id = $2`, [ultima, id])
+    for (const via of g.assorbiti ?? []) {
+      await q(`UPDATE articoli SET notizia_id = $1 WHERE notizia_id = $2`, [id, via])
+      await q(`UPDATE domande SET notizia_id = $1 WHERE notizia_id = $2`, [id, via])
+      await q(`DELETE FROM notizie WHERE id = $1`, [via])
+    }
     for (const a of aggiunti) await q(`UPDATE articoli SET notizia_id = $1 WHERE id = $2`, [id, a.id])
   }
   return avvisi
-}
-
-// Il confronto per parole non unisce italiano e inglese: lo fa Claude, leggendo solo i titoli
-export async function unisci(trova = doppioni): Promise<number> {
-  const notizie = await q<{ id: number; titolo: string; articoli: number; pronta: boolean }>(`SELECT n.id, min(a.titolo) AS titolo, count(*)::int AS articoli, n.analisi IS NOT NULL AS pronta
-    FROM notizie n JOIN articoli a ON a.notizia_id = n.id WHERE n.aggiornata > now() - interval '48 hours'
-    GROUP BY n.id HAVING NOT bool_or(a.escluso) ORDER BY n.id DESC LIMIT 800`)
-  const ultima = notizie[0]?.id ?? 0
-  if (notizie.length < 2 || ultima <= Number(await leggi("unione_fino_a"))) return 0
-  let unite = 0
-  const usate = new Set<number>()
-  for (const numeri of await trova(notizie.map(n => n.titolo))) {
-    const gruppo = [...new Set(numeri)].map(n => notizie[n - 1]).filter(n => n && !usate.has(n.id))
-    if (gruppo.length < 2) continue
-    gruppo.forEach(n => usate.add(n.id))
-    const [resta, ...altre] = gruppo.sort((a, b) => Number(b.pronta) - Number(a.pronta) || b.articoli - a.articoli || a.id - b.id)
-    for (const n of altre) {
-      await q(`UPDATE articoli SET notizia_id = $1 WHERE notizia_id = $2`, [resta.id, n.id])
-      await q(`UPDATE domande SET notizia_id = $1 WHERE notizia_id = $2`, [resta.id, n.id])
-      await q(`UPDATE notizie SET aggiornata = greatest(aggiornata, (SELECT aggiornata FROM notizie WHERE id = $2)) WHERE id = $1`, [resta.id, n.id])
-      await q(`DELETE FROM notizie WHERE id = $1`, [n.id])
-      unite++
-    }
-  }
-  await scrivi("unione_fino_a", String(ultima))
-  return unite
 }
 
 type RigaTesto = { id: number; url: string; fonte: string; titolo: string; testo: string; integrale: string | null; data: string }
@@ -118,7 +100,9 @@ export async function articoloDaLeggere(id: number) {
 
 // Gli articoli di una notizia, con il testo completo dove la pagina lo permette
 export async function articoliConTesto(notizia: number) {
-  const righe = await q<RigaTesto>(`${SELEZIONE} WHERE a.notizia_id = $1 ORDER BY a.data, a.id LIMIT 12`, [notizia])
+  const righe = await q<RigaTesto>(`${SELEZIONE} WHERE a.id IN (
+    SELECT id FROM (SELECT id, data, row_number() OVER (PARTITION BY fonte_id ORDER BY data DESC) AS turno FROM articoli WHERE notizia_id = $1) x ORDER BY turno, data DESC LIMIT 12
+  ) ORDER BY a.data, a.id`, [notizia])
   await Promise.all(righe.map(completa))
   return righe.map(r => ({ id: r.id, url: r.url, fonte: r.fonte, titolo: r.titolo, data: new Date(r.data), testo: r.integrale || r.testo }))
 }
@@ -160,7 +144,7 @@ export async function analizzaNuove(massimo = 30, analizzatore = analizza) {
   const coda = await q<{ id: number }>(`SELECT n.id FROM notizie n JOIN articoli a ON a.notizia_id = n.id
     WHERE n.aggiornata > now() - interval '36 hours' GROUP BY n.id
     HAVING count(DISTINCT a.fonte_id) > 1 AND n.firma IS DISTINCT FROM string_agg(a.id::text, ',' ORDER BY a.id)
-    ORDER BY (n.analisi IS NULL) DESC, count(DISTINCT a.fonte_id) DESC, n.aggiornata DESC LIMIT $1`, [Math.max(0, Math.min(massimo, tetto - fatte))])
+    ORDER BY count(DISTINCT a.fonte_id) DESC, n.aggiornata DESC LIMIT $1`, [Math.max(0, Math.min(massimo, tetto - fatte))])
   for (let i = 0; i < coda.length; i += 5) {
     const gruppo = coda.slice(i, i + 5)
     // Il conteggio sale prima della chiamata: un errore non fa superare il tetto
@@ -176,7 +160,6 @@ export async function analizzaNuove(massimo = 30, analizzatore = analizza) {
 export async function aggiorna(): Promise<Esito> {
   const { nuovi, avvisi } = await raccogli()
   avvisi.push(...await collega())
-  if (haClaude()) await unisci().catch(e => avvisi.push(errore(e)))
   const ai = haClaude() ? await analizzaNuove() : { analizzate: 0, avvisi: ["Manca ANTHROPIC_API_KEY: niente sintesi e confronto"] }
   // Restano un mese di notizie e tutte quelle su cui hai fatto domande
   await q(`DELETE FROM articoli a WHERE a.data < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM domande d WHERE d.notizia_id = a.notizia_id)`)
