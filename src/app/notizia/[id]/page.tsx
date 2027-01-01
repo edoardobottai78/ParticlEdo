@@ -9,13 +9,14 @@ import { Episodi } from "@/app/podcast/episodi"
 import type { Analisi, SintesiArticolo } from "@/lib/ai"
 import { q } from "@/lib/db"
 import { POSIZIONI, quando } from "@/lib/formato"
+import { MIN_TESTO } from "@/lib/raccolta"
 import { daCercare, episodiSu } from "@/lib/podcast"
 import { episodiSuggeriti } from "@/lib/suggerimenti"
 
 export const dynamic = "force-dynamic"
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ esito?: string; errore?: string }> }
 type Salvata = Omit<Analisi, "per_te"> & { per_te?: string } & { fonti: { url: string; fonte: string; titolo: string }[] }
-type Articolo = { id: number; url: string; titolo: string; integrale: string | null; sintesi: SintesiArticolo | null; autore: string; data: string; fonte_id: string; fonte: string; posizione: number | null; seguita: boolean }
+type Articolo = { id: number; url: string; titolo: string; integrale: string | null; breve: boolean | null; sintesi: SintesiArticolo | null; autore: string; data: string; fonte_id: string; fonte: string; posizione: number | null; seguita: boolean }
 
 const notizia = async (id: string) => /^\d{1,9}$/.test(id) ? (await q<{ id: number; titolo: string; aggiornata: string; analisi: Salvata | null; nota: number | null }>(`SELECT * FROM notizie WHERE id = $1`, [Number(id)]))[0] : undefined
 export async function generateMetadata({ params }: Props): Promise<Metadata> { return { title: (await notizia((await params).id))?.titolo } }
@@ -35,7 +36,7 @@ export default async function Pagina({ params, searchParams }: Props) {
   const n = await notizia((await params).id)
   if (!n) notFound()
   const [articoli, domande, seguiti, episodi, suggeriti] = await Promise.all([
-    q<Articolo>(`SELECT a.id, a.url, a.titolo, a.integrale, a.sintesi, a.autore, a.data, f.id AS fonte_id, f.nome AS fonte, f.posizione, f.seguita FROM articoli a JOIN fonti f ON f.id = a.fonte_id WHERE a.notizia_id = $1 ORDER BY a.data, a.id`, [n.id]),
+    q<Articolo>(`SELECT a.id, a.url, a.titolo, a.integrale, a.integrale = '' AND length(a.testo) < ${MIN_TESTO} AS breve, a.sintesi, a.autore, a.data, f.id AS fonte_id, f.nome AS fonte, f.posizione, f.seguita FROM articoli a JOIN fonti f ON f.id = a.fonte_id WHERE a.notizia_id = $1 ORDER BY a.data, a.id`, [n.id]),
     q<{ id: number; domanda: string; risposta: string }>(`SELECT id, domanda, risposta FROM domande WHERE notizia_id = $1 ORDER BY id`, [n.id]),
     q<{ nome: string }>(`SELECT nome FROM giornalisti`),
     episodiSu({ titolo: n.titolo, testo: n.analisi?.sintesi ?? "", data: n.aggiornata }),
@@ -51,7 +52,7 @@ export default async function Pagina({ params, searchParams }: Props) {
     {a ? <><p className="sintesi"><Citato testo={a.sintesi} fonti={fonti} /></p>{a.per_te && <p><strong>Per te:</strong> <Citato testo={a.per_te} fonti={fonti} /></p>}</>
       : <>{!piu && articoli.filter(x => x.sintesi).map(x => <Sintesi key={x.id} s={x.sintesi!} />)}
         <p className="nota">{piu ? "Sintesi e confronto non ancora pronti: arrivano con il prossimo aggiornamento, oppure chiedili adesso." : "Ne parla una sola testata, quindi non c'è un confronto."}</p>
-        {piu ? <ChiediSintesi tipo="notizia" id={n.id} torna={`/notizia/${n.id}`} errore={errore} /> : articoli.length > 0 && !articoli.some(x => x.sintesi) && <ChiediSintesi tipo="articolo" id={articoli.at(-1)!.id} torna={`/notizia/${n.id}`} errore={errore} />}</>}
+        {piu ? <ChiediSintesi tipo="notizia" id={n.id} torna={`/notizia/${n.id}`} errore={errore} /> : articoli.length > 0 && !articoli.some(x => x.sintesi) && !articoli.at(-1)!.breve && <ChiediSintesi tipo="articolo" id={articoli.at(-1)!.id} torna={`/notizia/${n.id}`} errore={errore} />}</>}
     {prospettive.length > 1 && <section><h2 className="sezione">Come la raccontano</h2>
       {a!.punti_comuni && <p><Citato testo={a!.punti_comuni} fonti={fonti} /></p>}
       <div className="prospettive">{prospettive.map(p => <div key={p.fonte}><h3>{p.fonte}</h3>

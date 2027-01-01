@@ -11,4 +11,4 @@ export function ChiediSintesi({ tipo, id, torna, errore }: { tipo: "articolo" | 
 }
 
 export const Sintesi = ({ s }: { s: SintesiArticolo }) => <section><h2 className="sezione">Sintesi AI</h2><p className="sintesi">{s.sintesi}</p>
-  {s.punti.length > 0 && <ul>{s.punti.map(p => <li key={p}>{p}</li>)}</ul>}{s.per_te && <p><strong>Per te:</strong> {s.per_te}</p>}</section>
+  {s.punti.length > 0 && <ul>{s.punti.map(p => <li key={p}>{p}</li>)}</ul>}</section>

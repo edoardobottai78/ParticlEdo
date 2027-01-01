@@ -119,11 +119,16 @@ export async function articoloDaLeggere(id: number) {
   return r
 }
 
+// Da un sommario breve il modello aggiungeva fatti: sotto questa lunghezza non si riassume
+export const MIN_TESTO = 600
+
 // Su richiesta, quindi fuori dal tetto giornaliero delle analisi automatiche
 export async function sintetizzaArticolo(id: number, sintetizzatore = riassumiArticolo) {
   const a = await articoloDaLeggere(id)
   if (!a) throw new Error("Articolo non trovato")
-  const s = await sintetizzatore({ fonte: a.fonte, titolo: a.titolo, data: new Date(a.data), testo: a.integrale || a.testo }, (await leggi("stile")) || STILE_BASE, (await leggi("profilo")) ?? "")
+  const testo = a.integrale || a.testo
+  if (testo.length < MIN_TESTO) throw new Error("Di questo articolo c'è solo il sommario: troppo poco per una sintesi")
+  const s = await sintetizzatore({ fonte: a.fonte, titolo: a.titolo, data: new Date(a.data), testo }, (await leggi("stile")) || STILE_BASE)
   await q(`UPDATE articoli SET sintesi = $1::jsonb WHERE id = $2`, [JSON.stringify(s), id])
 }
 
