@@ -3,7 +3,7 @@ import { ASSENTE, scaricaFeed } from "./feed.ts"
 import { scaricaTesto } from "./pagina.ts"
 import { chiaveTitolo, coppieDubbie, fondi, raggruppa, SOGLIA_SICURA, type Articolo, type Gruppo } from "./gruppi.ts"
 import { aggiornaPodcast } from "./podcast.ts"
-import { scegliOggi } from "./oggi.ts"
+import { dividiPerTema, scegliOggi } from "./oggi.ts"
 import { suggerisci } from "./suggerimenti.ts"
 import type { Feed } from "./testate.ts"
 import { oreDaLeggere } from "./temi.ts"
@@ -202,6 +202,7 @@ export async function aggiorna(): Promise<Esito> {
   const [{ nuovi, avvisi }, deiPodcast] = await Promise.all([raccogli(), aggiornaPodcast().catch(e => [`Podcast: ${errore(e)}`])])
   avvisi.push(...deiPodcast)
   avvisi.push(...await collega())
+  avvisi.push(...await dividiPerTema().catch(e => [`Temi: ${errore(e)}`]))
   const ai = haClaude() ? await analizzaNuove(30, analizza, inizio + 200_000) : { analizzate: 0, avvisi: ["Manca ANTHROPIC_API_KEY: niente sintesi e confronto"] }
   avvisi.push(...await scegliOggi().catch(e => [`Pagina Oggi: ${errore(e)}`]))
   if (Date.now() < inizio + 180_000) avvisi.push(...await suggerisci().catch(e => [`Podcast suggeriti: ${errore(e)}`]))

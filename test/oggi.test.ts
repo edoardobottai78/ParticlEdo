@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 process.env.DATI_LOCALI = "memory://"
 delete process.env.DATABASE_URL
 const { q } = await import("../src/lib/db.ts")
-const { scegliOggi, selezione } = await import("../src/lib/oggi.ts")
+const { dividiPerTema, scegliOggi, selezione } = await import("../src/lib/oggi.ts")
 
 const visti: Record<string, string[]> = {}
 const finta = (async (tema: string, massimo: number, voci: { titolo: string }[]) => {
@@ -26,25 +26,33 @@ test("sceglie fino a 3 notizie per tema, tiene le lette e non ripropone quelle v
   await articolo("en", "Recipe", "food", 24 * 9, null)
 
   assert.deepEqual(await scegliOggi(finta), [])
-  assert.deepEqual(visti, { "In primo piano": ["Cronaca"], Geopolitica: ["Doppia", "Geo 1", "Geo 2", "Geo 3", "Geo 4", "Geo 5"], "Food & Bev": ["Recipe"] })
+  assert.deepEqual(visti, { "In primo piano": ["Cronaca", "Doppia"], Geopolitica: ["Geo 1", "Geo 2", "Geo 3", "Geo 4", "Geo 5"], "Food & Bev": ["Recipe"] })
   const prima = await selezione(), di = (t: string, s = prima) => s.scelte.filter(x => x.tema === t).map(x => x.titolo)
-  assert.deepEqual(di("geopolitica"), ["Doppia", "Geo 1", "Geo 2"])
+  assert.deepEqual(di("primo"), ["IT Cronaca", "IT Doppia"], "il primo piano sceglie fra tutti i temi")
+  assert.deepEqual(di("geopolitica"), ["Geo 1", "Geo 2", "Geo 3"], "senza ripetere quelle in primo piano")
   assert.deepEqual(di("food"), ["IT Recipe"], "il titolo inglese si mostra in italiano e l'articolo riceve una notizia")
 
   // Una letta resta, una scartata sparisce e libera il posto
   await q(`UPDATE notizie SET letta = now() WHERE id = $1`, [doppia])
   await q(`UPDATE notizie SET scartata = true WHERE titolo = 'Geo 1'`)
+  await q(`UPDATE notizie SET letta = now() WHERE titolo = 'Geo 2'`)
   await scegliOggi(finta)
-  assert.deepEqual(di("geopolitica", await selezione()), ["Doppia", "Geo 2", "Geo 3"])
+  assert.deepEqual(di("geopolitica", await selezione()), ["Geo 2", "Geo 3", "Geo 4"])
 
   // Se Claude non risponde la selezione resta com'era
   assert.equal((await scegliOggi((async () => { throw new Error("giù") }) as never)).length > 0, true)
-  assert.deepEqual(di("geopolitica", await selezione()), ["Doppia", "Geo 2", "Geo 3"])
+  assert.deepEqual(di("geopolitica", await selezione()), ["Geo 2", "Geo 3", "Geo 4"])
 
   // Il giorno dopo non tornano, salvo quelle cresciute
   await q(`UPDATE scelte SET giorno = '2000-01-01', creata = now() - interval '30 minutes'`)
   const [{ id: geo3 }] = await q(`SELECT id FROM notizie WHERE titolo = 'Geo 3'`)
   await articolo("b", "Geo 3 bis", "geopolitica", 0.1, geo3); await articolo("en", "Geo 3 ter", "geopolitica", 0.1, geo3)
   await scegliOggi(finta)
-  assert.deepEqual(visti.Geopolitica, ["Geo 3", "Geo 4", "Geo 5"])
+  assert.deepEqual(visti["In primo piano"], ["Geo 3"])
+  assert.deepEqual(visti.Geopolitica, ["Geo 5"])
+
+  // Gli articoli senza tema si controllano una volta sola
+  await dividiPerTema((async (v: string[]) => new Map(v.flatMap((t, i) => t.startsWith("Generica") ? [[i + 1, "finanza"]] : []))) as never)
+  assert.deepEqual((await q(`SELECT tema FROM articoli WHERE titolo IN ('Generica', 'Cronaca') ORDER BY titolo`)).map(r => r.tema), ["", "", "finanza"])
+  await dividiPerTema((async () => { throw new Error("non deve richiamare") }) as never).then(a => assert.deepEqual(a, []))
 })
