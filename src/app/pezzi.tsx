@@ -86,7 +86,7 @@ export function Ascolta({ audio, titolo, riassumi }: { audio: string; titolo: st
 }
 
 // Pulsante di un modulo che impiega qualche secondo: resta spento finché non risponde
-export function Invia({ testo, attesa, className = "primario" }: { testo: string; attesa: string; className?: string }) {
+export function Invia({ testo, attesa, className = "primario", etichetta }: { testo: string; attesa: string; className?: string; etichetta?: string }) {
   const { pending } = useFormStatus()
-  return <button className={className} disabled={pending}>{pending ? attesa : testo}</button>
+  return <button className={className} disabled={pending} aria-label={pending ? undefined : etichetta}>{pending ? attesa : testo}</button>
 }

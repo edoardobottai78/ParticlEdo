@@ -3,11 +3,12 @@ import assert from "node:assert/strict"
 process.env.DATI_LOCALI = "memory://"
 delete process.env.DATABASE_URL; delete process.env.ANTHROPIC_API_KEY
 const { q } = await import("../src/lib/db.ts")
+const { simili } = await import("../src/lib/gruppi.ts")
 const { aggiornaPodcast, cercaEpisodi, cercaPodcast, daCercare, episodiSu, leggiPodcast, secondi, seguiPodcast } = await import("../src/lib/podcast.ts")
 
 const ora = new Date().toUTCString()
 const ep = (titolo: string, testo: string, data = ora, audio = "http://cdn.it/a.mp3?x=1&amp;utm_source=s") => `<item><title>${titolo}</title><description>${testo}</description><pubDate>${data}</pubDate><itunes:duration>1:02:03</itunes:duration><enclosure url="${audio}" type="audio/mpeg"/></item>`
-const xml = (...e: string[]) => `<rss><channel><title>Mondo &amp; Co</title><itunes:author>Ada</itunes:author><itunes:image href="https://img.it/c.jpg"/>${e.join("")}</channel></rss>`
+const xml = (...e: string[]) => `<rss><channel><title>Mondo &amp; Co</title><language>it-IT</language><itunes:author>Ada</itunes:author><itunes:image href="https://img.it/c.jpg"/>${e.join("")}</channel></rss>`
 
 test("legge feed e durate", () => {
   assert.deepEqual(["3723", "62:03", "1:02:03", "", "boh"].map(secondi), [3723, 3723, 3723, null, null])
@@ -16,6 +17,11 @@ test("legge feed e durate", () => {
   assert.equal(p.episodi[0].audio, "https://cdn.it/a.mp3?x=1&utm_source=s"); assert.equal(p.episodi[0].durata, 3723)
   assert.throws(() => leggiPodcast("<html></html>"), /non è il feed/)
   assert.equal(daCercare("Valanga in Kashmir, villaggio sepolto"), "Kashmir villaggio")
+})
+
+test("la notizia non si confonde col primo candidato", () => {
+  const a = (id: number, titolo: string) => ({ id, fonte: "", titolo, testo: "", data: new Date() })
+  assert.deepEqual(simili(a(0, "Valanga in Kashmir"), [a(0, "Ricette"), a(1, "Kashmir, la valanga")]), [1])
 })
 
 test("cerca, segue, aggiorna e collega alle notizie", async () => {
@@ -36,6 +42,7 @@ test("cerca, segue, aggiorna e collega alle notizie", async () => {
 
 test("suggerisce episodi e podcast una volta al giorno e riassume dalla trascrizione", async () => {
   const { episodiSuggeriti, leggiTrascrizione, podcastSuggeriti, riassumi, suggerisci } = await import("../src/lib/suggerimenti.ts")
+  const { ID_TEMI } = await import("../src/lib/temi.ts")
   await q(`DELETE FROM podcast`)
   const [{ id }] = await q<{ id: number }>(`INSERT INTO notizie (titolo, aggiornata, analisi) VALUES ('Valanga sepolge villaggio in Kashmir', now(), '{"sintesi":"Valanga nel Kashmir"}') RETURNING id`)
   const [f] = await q(`SELECT id FROM fonti LIMIT 1`)
@@ -47,14 +54,20 @@ test("suggerisce episodi e podcast una volta al giorno e riassume dalla trascriz
   globalThis.fetch = (async (u: string) => {
     if (!u.startsWith("https://itunes")) return new Response(u.includes("t.it") ? vtt : feed)
     ricerche++
-    return Response.json({ results: u.includes("podcastEpisode") ? [{ ...pod("mondo", new Date().toISOString()), trackName: "Kashmir sotto la valanga", description: "Valanga", episodeUrl: "https://cdn/k.mp3" }, { ...pod("altro", new Date().toISOString()), trackName: "Ricette", episodeUrl: "https://cdn/r.mp3" }] : [pod("vivo", new Date().toISOString()), pod("fermo", "2021-01-01T00:00:00Z")] })
+    return Response.json({ results: u.includes("podcastEpisode") ? [{ ...pod("mondo", new Date().toISOString()), trackName: "Kashmir sotto la valanga", description: "Valanga", episodeUrl: "https://cdn/k.mp3" }, { ...pod("altro", new Date().toISOString()), trackName: "Ricette", episodeUrl: "https://cdn/r.mp3" }, { ...pod("breve", new Date().toISOString()), trackName: "Valanga in Kashmir", trackTimeMillis: 60000, episodeUrl: "https://cdn/b.mp3" }, { ...pod("prima", new Date(Date.now() - 3 * 86400_000).toISOString()), trackName: "Valanga in Kashmir", episodeUrl: "https://cdn/v.mp3" }] : [pod("vivo", new Date().toISOString()), pod("fermo", "2021-01-01T00:00:00Z")] })
   }) as typeof fetch
-  assert.deepEqual(await suggerisci(async c => { assert.equal(c.length, 1); return [{ n: 1, perche: "Spiega" }] }), [])
-  assert.equal(ricerche, 11)
+  const ai = {
+    paroleDaCercare: async () => [{ n: 1, it: "valanga Kashmir", en: "Kashmir avalanche" }],
+    scegliEpisodi: async (c: unknown[]) => { assert.equal(c.length, 1, "fuori i brevi, i vecchi e quelli su altro"); return [{ n: 1, perche: "Spiega" }] },
+    scegliPodcast: async (c: { nome: string }[]) => { assert.deepEqual(c.map(x => x.nome), ["vivo"]); return [{ n: 1, perche: "Racconta" }] },
+  }
+  assert.deepEqual(await suggerisci(ai), [])
+  const temi = ID_TEMI.filter((_, i) => i % 3 === Math.floor(Date.now() / 86400_000) % 3).length
+  assert.equal(ricerche, 2 + temi * 2)
   const [s] = await episodiSuggeriti(id)
   assert.equal(s.perche, "Spiega"); assert.equal(s.trascrizione, "https://t.it/a.vtt")
   assert.deepEqual((await podcastSuggeriti()).map(p => p.nome), ["vivo"])
-  await suggerisci(null); assert.equal(ricerche, 11, "una volta al giorno")
+  await suggerisci(null); assert.equal(ricerche, 2 + temi * 2, "una volta al giorno")
   assert.deepEqual(leggiTrascrizione(vtt), [{ da: 1, testo: "Ciao a tutti" }, { da: 60, testo: "La valanga" }])
   assert.deepEqual(leggiTrascrizione('{"segments":[{"startTime":3,"body":"Uno"}]}'), [{ da: 3, testo: "Uno" }])
   const finto = async () => ({ sintesi: "S", passaggi: [{ riga: 2, testo: "P" }, { riga: 9, testo: "inventato" }] })

@@ -32,7 +32,7 @@ export function secondi(durata: string): number | null {
   return durata.trim().split(":").reduce((t, p) => t * 60 + Number(p), 0) || null
 }
 
-export function leggiPodcast(xml: string, adesso = new Date()): Trovato & { episodi: Episodio[] } {
+export function leggiPodcast(xml: string, adesso = new Date()): Trovato & { lingua: string; descrizione: string; episodi: Episodio[] } {
   const canale = (parser.parse(xml) as { rss?: { channel?: Nodo } }).rss?.channel
   if (!canale) throw new Error("L'indirizzo non è il feed di un podcast")
   const immagine = attributo(canale["itunes:image"], "@href") || attributo(canale.image, "url")
@@ -44,17 +44,17 @@ export function leggiPodcast(xml: string, adesso = new Date()): Trovato & { epis
     const testi = [n["content:encoded"], n.description, n["itunes:summary"]].map(t => pulisci(stringa(t)))
     return [{ titolo, testo: testi.sort((a, b) => b.length - a.length)[0].slice(0, 5000), audio: sicuro(url), pagina: indirizzo(stringa(n.link)), durata: secondi(stringa(n["itunes:duration"])), data: +data > +adesso ? adesso : data, trascrizione: trascrizioneDi(n) }]
   }).sort((a, b) => +b.data - +a.data)
-  return { nome: pulisci(stringa(canale.title)), autore: pulisci(stringa(canale["itunes:author"])), feed: "", immagine: indirizzo(immagine), episodi }
+  return { nome: pulisci(stringa(canale.title)), autore: pulisci(stringa(canale["itunes:author"])), feed: "", immagine: indirizzo(immagine), lingua: stringa(canale.language).slice(0, 2).toLowerCase(), descrizione: pulisci(stringa(canale.description) || stringa(canale["itunes:summary"])), episodi }
 }
 
-export async function scaricaPodcast(feed: string) {
-  const res = await fetch(feed, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(20_000) }).catch(() => { throw new Error("Podcast non raggiungibile") })
+export async function scaricaPodcast(feed: string, attesa = 45_000) {
+  const res = await fetch(feed, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(attesa) }).catch(() => { throw new Error("Podcast non raggiungibile") })
   if (!res.ok) throw new Error(`Il podcast ha risposto ${res.status}`)
   return leggiPodcast(await res.text())
 }
 
-async function apple(termine: string, entita: string, paese: string): Promise<Nodo[]> {
-  const url = `https://itunes.apple.com/search?${new URLSearchParams({ media: "podcast", entity: entita, country: paese, limit: "20", term: termine })}`
+async function apple(termine: string, entita: string, paese: string, limite = 20): Promise<Nodo[]> {
+  const url = `https://itunes.apple.com/search?${new URLSearchParams({ media: "podcast", entity: entita, country: paese, limit: String(limite), term: termine })}`
   const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(15_000) }).catch(() => { throw new Error("Il catalogo dei podcast non è raggiungibile") })
   if (res.status === 403 || res.status === 429) throw new Error("Troppe ricerche ravvicinate nel catalogo: riprova fra un minuto")
   if (!res.ok) throw new Error(`Il catalogo dei podcast ha risposto ${res.status}`)
@@ -64,8 +64,8 @@ const trovato = (r: Nodo): Trovato => ({ nome: stringa(r.collectionName), autore
 const valido = (t: Trovato) => Boolean(t.nome) && /^https?:\/\//.test(t.feed)
 
 export const cercaPodcast = async (termine: string, paese = "IT") => (await apple(termine, "podcast", paese)).map(trovato).filter(valido)
-export async function cercaEpisodi(termine: string, paese = "IT"): Promise<EpisodioTrovato[]> {
-  return (await apple(termine, "podcastEpisode", paese)).flatMap(r => {
+export async function cercaEpisodi(termine: string, limite = 20): Promise<EpisodioTrovato[]> {
+  return (await apple(termine, "podcastEpisode", "IT", limite)).flatMap(r => {
     const podcast = trovato(r), audio = stringa(r.episodeUrl), data = new Date(stringa(r.releaseDate))
     if (!valido(podcast) || !/^https?:\/\//.test(audio) || isNaN(+data)) return []
     const millis = Number(r.trackTimeMillis)
@@ -105,7 +105,7 @@ export const episodiSeguiti = (limite = 40) => q<Salvato>(`SELECT e.id, e.titolo
 // Episodi dei podcast seguiti che parlano della notizia
 export async function episodiSu(notizia: { titolo: string; testo: string; data: string | Date }): Promise<Salvato[]> {
   const vicini = (await episodiSeguiti(400)).filter(e => Math.abs(+new Date(e.data) - +new Date(notizia.data)) < 10 * 86400_000)
-  const scelti = simili({ id: 0, fonte: "", ...notizia, data: new Date(notizia.data) }, vicini.map(e => ({ id: e.id, fonte: e.podcast, titolo: e.titolo, testo: e.testo, data: new Date(e.data) })))
+  const scelti = simili({ fonte: "", ...notizia, data: new Date(notizia.data) }, vicini.map(e => ({ id: e.id, fonte: e.podcast, titolo: e.titolo, testo: e.testo, data: new Date(e.data) })))
   return scelti.slice(0, 4).map(id => vicini.find(e => e.id === id)!)
 }
 

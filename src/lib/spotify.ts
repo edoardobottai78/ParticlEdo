@@ -5,6 +5,8 @@ import { chiaveTitolo } from "./gruppi.ts"
 export const haSpotify = () => Boolean(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET)
 export type Richiesta = { cosa: "episodes" | "shows"; titolo: string; podcast?: string; data?: string }
 
+const pagina = (cosa: Richiesta["cosa"], ...parole: string[]) => suSpotify(cosa === "shows" ? "podcastAndEpisodes" : "episodes", ...parole)
+
 let gettone: { valore: string; scade: number } | null = null
 async function accesso(): Promise<string> {
   if (gettone && gettone.scade > Date.now()) return gettone.valore
@@ -22,7 +24,7 @@ type Voce = { name?: string; release_date?: string; external_urls?: { spotify?: 
 const noti = new Map<string, string>()
 
 export async function linkSpotify({ cosa, titolo, podcast = "", data }: Richiesta): Promise<string> {
-  const ricerca = suSpotify(cosa, titolo, podcast)
+  const ricerca = pagina(cosa, titolo, podcast)
   if (!haSpotify()) return ricerca
   const chiave = JSON.stringify([cosa, titolo, podcast, data])
   if (noti.has(chiave)) return noti.get(chiave)!
@@ -46,4 +48,4 @@ export async function linkSpotify({ cosa, titolo, podcast = "", data }: Richiest
 
 // Con le chiavi il link passa dall'app, che cerca l'episodio solo quando lo premi
 export const aSpotify = (r: Richiesta) => haSpotify()
-  ? `/api/spotify?${new URLSearchParams({ cosa: r.cosa, titolo: r.titolo, podcast: r.podcast ?? "", data: r.data ?? "" })}` : suSpotify(r.cosa, r.titolo, r.podcast ?? "")
+  ? `/api/spotify?${new URLSearchParams({ cosa: r.cosa, titolo: r.titolo, podcast: r.podcast ?? "", data: r.data ?? "" })}` : pagina(r.cosa, r.titolo, r.podcast ?? "")
