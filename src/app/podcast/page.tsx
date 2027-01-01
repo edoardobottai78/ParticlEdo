@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { podcast } from "@/app/azioni"
 import { q } from "@/lib/db"
-import { suSpotify } from "@/lib/formato"
+import { aSpotify, haSpotify } from "@/lib/spotify"
 import { cercaEpisodi, cercaPodcast, DA_CERCARE, episodiSeguiti, type EpisodioTrovato, type Trovato } from "@/lib/podcast"
 import { episodiSuggeriti, podcastSuggeriti } from "@/lib/suggerimenti"
 import { eTema, ID_TEMI, TEMI } from "@/lib/temi"
@@ -42,9 +42,9 @@ export default async function Podcast({ searchParams }: { searchParams: Promise<
       ? <Episodi episodi={consigliati} tipo="suggeriti" azioni={consigliati.map(c => <div key={c.id} className="riga">{bottone({ nome: c.podcast, autore: "", feed: c.feed, immagine: null })}<Nascondi da={da} feed={c.feed} nome={c.podcast} /></div>)} />
       : <p className="nota">I consigli arrivano una volta al giorno con Aggiorna, dalle notizie principali.</p>}</section>}
     {!termine && scoperte.length > 0 && <section><h2 className="sezione">Podcast da scoprire sui tuoi temi</h2><ul className="trovati">{scoperte.map(s =>
-      <li key={s.id}><Copertina url={s.immagine} /><div><h3>{s.nome}</h3><p className="tenue">{eTema(s.tema) && `${TEMI[s.tema].nome} · `}{s.autore} · <a href={suSpotify("shows", s.nome)} target="_blank" rel="noreferrer">Cerca su Spotify</a></p></div>{bottone(s)}<Nascondi da={da} feed={s.feed} nome={s.nome} /></li>)}</ul></section>}
+      <li key={s.id}><Copertina url={s.immagine} /><div><h3>{s.nome}</h3><p className="tenue">{eTema(s.tema) && `${TEMI[s.tema].nome} · `}{s.autore} · <a href={aSpotify({ cosa: "shows", titolo: s.nome })} target="_blank" rel="noreferrer">{haSpotify() ? "Apri in Spotify" : "Cerca su Spotify"}</a></p></div>{bottone(s)}<Nascondi da={da} feed={s.feed} nome={s.nome} /></li>)}</ul></section>}
     <section><h2 className="sezione">Podcast che segui</h2>{seguiti.length ? <ul className="trovati">{seguiti.map(s =>
-      <li key={s.id}><Copertina url={s.immagine} /><div><h3>{s.nome}</h3><p className="tenue">{s.autore} · <a href={suSpotify("shows", s.nome)} target="_blank" rel="noreferrer">Cerca su Spotify</a></p></div><Bottone da={da} feed={s.feed} id={s.id} nome={s.nome} /></li>)}</ul>
+      <li key={s.id}><Copertina url={s.immagine} /><div><h3>{s.nome}</h3><p className="tenue">{s.autore} · <a href={aSpotify({ cosa: "shows", titolo: s.nome })} target="_blank" rel="noreferrer">{haSpotify() ? "Apri in Spotify" : "Cerca su Spotify"}</a></p></div><Bottone da={da} feed={s.feed} id={s.id} nome={s.nome} /></li>)}</ul>
       : <p className="nota">Non segui ancora nessun podcast. Cercane uno o scegli un tema qui sopra.</p>}</section>
     {nuovi.length > 0 && <section><h2 className="sezione">Ultimi episodi</h2><Episodi episodi={nuovi} tipo="episodi" /></section>}
   </>
