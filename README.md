@@ -16,7 +16,7 @@ Serve Node 22.18 o successivo. In locale i dati stanno nella cartella `.dati`. O
 
 1. `src/lib/raccolta.ts` legge i feed delle testate attive e conserva gli articoli delle ultime 48 ore.
    I 10 temi sono in `src/lib/temi.ts` e le testate di ogni tema in `src/lib/testate.ts`. I temi dove si pubblica poco coprono due settimane.
-2. `src/lib/gruppi.ts` li raggruppa per evento con le parole in comune. Claude traduce prima titoli e sommari inglesi, così si uniscono a quelli italiani.
+2. `src/lib/gruppi.ts` li raggruppa per evento con le parole in comune. Claude traduce prima titoli e sommari inglesi, così si uniscono a quelli italiani, e poi decide le coppie incerte.
 3. `src/lib/ai.ts` chiede a Claude sintesi e confronto per le notizie di almeno due testate, e toglie gli articoli fuori posto. `MAX_ANALISI_GIORNO` limita la spesa.
 
 Il testo completo si legge dalla pagina, anche dentro l'app, solo quando l'articolo non è dichiarato a pagamento. Altrimenti si usa il sommario del feed. New York Times, Financial Times ed Economist nascono spente: si attivano dalla pagina Fonti.

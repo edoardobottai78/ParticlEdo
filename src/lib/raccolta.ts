@@ -1,10 +1,10 @@
 import { q, leggi, scrivi } from "./db.ts"
 import { ASSENTE, scaricaFeed } from "./feed.ts"
 import { scaricaTesto } from "./pagina.ts"
-import { chiaveTitolo, raggruppa, type Articolo, type Gruppo } from "./gruppi.ts"
+import { chiaveTitolo, coppieDubbie, fondi, raggruppa, SOGLIA_SICURA, type Articolo, type Gruppo } from "./gruppi.ts"
 import type { Feed } from "./testate.ts"
 import { oreDaLeggere } from "./temi.ts"
-import { analizza, haClaude, traduci, STILE_BASE, type Analisi } from "./ai.ts"
+import { analizza, haClaude, stessoEvento, traduci, STILE_BASE, type Analisi } from "./ai.ts"
 
 type Fonte = { id: string; nome: string; feed: Feed[] }
 export type Esito = { nuovi: number; notizie: number; analizzate: number; avvisi: string[] }
@@ -40,7 +40,22 @@ export async function raccogli(): Promise<{ nuovi: number; avvisi: string[] }> {
 
 type RigaArticolo = { id: number; notizia_id: number | null; fonte: string; titolo: string; testo: string; data: string; lingua: string; tradotto: string | null }
 
-export async function collega(traduttore: typeof traduci | null = haClaude() ? traduci : null): Promise<string[]> {
+// Chiede a Claude solo le coppie incerte e fonde quelle confermate
+export async function decidiDubbi(gruppi: Gruppo[], giudice: typeof stessoEvento): Promise<Gruppo[]> {
+  const coppie = coppieDubbie(gruppi)
+  if (!coppie.length) return gruppi
+  const dove = new Map<Gruppo, Gruppo>()
+  const ora = (g: Gruppo): Gruppo => dove.has(g) ? ora(dove.get(g)!) : g
+  for (const n of await giudice(coppie.map(([g, h]) => [g.articoli.map(a => a.titolo), h.articoli.map(a => a.titolo)]))) {
+    const [g, h] = coppie[n].map(ora)
+    if (g === h) continue
+    const { resta, via } = fondi(g, h)
+    dove.set(via, resta)
+  }
+  return gruppi.filter(g => !dove.has(g))
+}
+
+export async function collega(traduttore: typeof traduci | null = haClaude() ? traduci : null, giudice: typeof stessoEvento | null = haClaude() ? stessoEvento : null): Promise<string[]> {
   const avvisi: string[] = []
   const righe = await q<RigaArticolo>(`SELECT a.id, a.notizia_id, f.nome AS fonte, a.titolo, a.testo, a.data, f.lingua, a.tradotto
     FROM articoli a JOIN fonti f ON f.id = a.fonte_id WHERE a.data > now() - interval '4 days' AND NOT a.escluso ORDER BY a.data`)
@@ -65,7 +80,11 @@ export async function collega(traduttore: typeof traduci | null = haClaude() ? t
   }
   const liberi = righe.filter(r => !r.notizia_id).map(articolo)
   const nuovi = new Set(liberi.map(a => a.id))
-  for (const g of raggruppa(liberi, [...esistenti.values()])) {
+  const noti = [...esistenti.values()]
+  const gruppi = giudice && liberi.length
+    ? await decidiDubbi(raggruppa(liberi, noti, SOGLIA_SICURA), giudice).catch(e => { avvisi.push(errore(e)); return raggruppa(liberi, noti) })
+    : raggruppa(liberi, noti)
+  for (const g of gruppi) {
     const aggiunti = g.articoli.filter(a => nuovi.has(a.id))
     if (!aggiunti.length && !g.assorbiti?.length) continue
     const ultima = new Date(Math.max(...g.articoli.map(a => +a.data))).toISOString()

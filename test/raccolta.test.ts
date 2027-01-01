@@ -4,12 +4,21 @@ process.env.DATI_LOCALI = "memory://"
 delete process.env.DATABASE_URL; delete process.env.ANTHROPIC_API_KEY
 process.env.MAX_ANALISI_GIORNO = "2"
 const { q, leggi } = await import("../src/lib/db.ts")
-const { raccogli, collega, analizzaNuove } = await import("../src/lib/raccolta.ts")
+const { raccogli, collega, analizzaNuove, decidiDubbi } = await import("../src/lib/raccolta.ts")
 
 const voce = (sito: string, n: number, titolo: string) => `<item><title>${titolo}</title><link>https://${sito}/${n}</link><description>${"testo ".repeat(300)}</description><pubDate>${new Date(Date.now() - 3600_000).toUTCString()}</pubDate></item>`
 const feed: Record<string, string> = {}
 globalThis.fetch = (async (u: string) => feed[u] ? new Response(`<rss><channel>${feed[u]}</channel></rss>`) : new Response("", { status: 503 })) as typeof fetch
 const finta = (estranei: number[] = []) => async (a: { fonte: string }[]) => ({ titolo: "Titolo", sintesi: "S [1]", per_te: "", temi: [], punti_comuni: "", prospettive: a.map(x => ({ fonte: x.fonte, taglio: "t" })), differenze: [], estranei })
+
+test("fonde solo le coppie dubbie confermate, anche a catena", async () => {
+  const g = (id: number, fonte: string, titolo: string) => ({ id, articoli: [{ id, fonte, titolo, testo: "", data: new Date() }] })
+  const gruppi = [g(1, "A", "Tregua violata presso Kharkiv lunedì mattina"), g(2, "B", "Kharkiv, accuse reciproche dopo colpi notturni"), g(3, "C", "Colpi notturni: inchiesta aperta dalla procura"), g(4, "D", "Saldi invernali")]
+  let viste = 0
+  const esito = await decidiDubbi(gruppi, async c => { viste = c.length; return c.map((_, i) => i) })
+  assert.equal(viste, 2); assert.deepEqual(esito.map(x => x.articoli.length).sort(), [1, 3])
+  assert.equal((await decidiDubbi([g(1, "A", "Uno"), g(2, "B", "Due")], async () => { throw new Error("nessuna coppia") })).length, 2)
+})
 
 test("raccoglie, raggruppa, analizza, toglie gli estranei e rispetta il tetto", async () => {
   await q(`DELETE FROM fonti`)
