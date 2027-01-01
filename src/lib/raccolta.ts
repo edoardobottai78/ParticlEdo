@@ -170,7 +170,8 @@ export async function analizzaNotizia(id: number, analizzatore = analizza): Prom
   return analisi
 }
 
-export async function analizzaNuove(massimo = 30, analizzatore = analizza) {
+// Online un aggiornamento si ferma a 300 secondi: oltre questi limiti il resto passa al prossimo
+export async function analizzaNuove(massimo = 30, analizzatore = analizza, finoA = Infinity) {
   const avvisi: string[] = []
   const tetto = Number(process.env.MAX_ANALISI_GIORNO) || 30
   let fatte = await analisiDiOggi(), analizzate = 0
@@ -180,6 +181,7 @@ export async function analizzaNuove(massimo = 30, analizzatore = analizza) {
     HAVING count(DISTINCT a.fonte_id) > 1 AND n.firma IS DISTINCT FROM string_agg(a.id::text, ',' ORDER BY a.id)
     ORDER BY count(DISTINCT a.fonte_id) DESC, n.aggiornata DESC LIMIT $1`, [Math.max(0, Math.min(massimo, tetto - fatte))])
   for (let i = 0; i < coda.length; i += 5) {
+    if (Date.now() > finoA) { avvisi.push("Tempo finito: le altre notizie si analizzano al prossimo aggiornamento"); break }
     const gruppo = coda.slice(i, i + 5)
     // Il conteggio sale prima della chiamata: un errore non fa superare il tetto
     await scrivi("analisi_giorno", `${oggi()} ${(fatte += gruppo.length)}`)
@@ -192,11 +194,13 @@ export async function analizzaNuove(massimo = 30, analizzatore = analizza) {
 }
 
 export async function aggiorna(): Promise<Esito> {
+  const inizio = process.env.VERCEL ? Date.now() : Infinity
   const [{ nuovi, avvisi }, deiPodcast] = await Promise.all([raccogli(), aggiornaPodcast().catch(e => [`Podcast: ${errore(e)}`])])
   avvisi.push(...deiPodcast)
   avvisi.push(...await collega())
-  const ai = haClaude() ? await analizzaNuove() : { analizzate: 0, avvisi: ["Manca ANTHROPIC_API_KEY: niente sintesi e confronto"] }
-  avvisi.push(...await suggerisci().catch(e => [`Podcast suggeriti: ${errore(e)}`]))
+  const ai = haClaude() ? await analizzaNuove(30, analizza, inizio + 200_000) : { analizzate: 0, avvisi: ["Manca ANTHROPIC_API_KEY: niente sintesi e confronto"] }
+  if (Date.now() < inizio + 180_000) avvisi.push(...await suggerisci().catch(e => [`Podcast suggeriti: ${errore(e)}`]))
+  else avvisi.push("Podcast suggeriti: rimandati al prossimo aggiornamento")
   // Restano un mese di notizie e tutte quelle su cui hai fatto domande
   await q(`DELETE FROM articoli a WHERE a.data < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM domande d WHERE d.notizia_id = a.notizia_id)`)
   await q(`DELETE FROM notizie n WHERE NOT EXISTS (SELECT 1 FROM articoli a WHERE a.notizia_id = n.id)`)

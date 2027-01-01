@@ -2,6 +2,7 @@ node_modules
 .next
 .dati
 .env*
+chiavi-online*
 !.env.example
 next-env.d.ts
 *.tsbuildinfo
