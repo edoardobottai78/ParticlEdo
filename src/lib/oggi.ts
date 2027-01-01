@@ -1,4 +1,4 @@
-import { assegnaTemi, haClaude, scegliNotizie } from "./ai.ts"
+import { assegnaTemi, haClaude, scegliNotizie, scriviInBreve } from "./ai.ts"
 import { leggi, q } from "./db.ts"
 import { eTema, ID_TEMI, oreDaLeggere, TEMI, type Tema } from "./temi.ts"
 
@@ -13,7 +13,7 @@ export const giornoDi = (d = new Date()) => new Intl.DateTimeFormat("sv-SE", { t
 
 type Riga = { id: number; notizia_id: number | null; fonte: string; lingua: string; titolo: string; tradotto: string | null; testo: string; tema: string | null; data: string; seguito: boolean
   analisi: { titolo: string; sintesi: string; temi?: string[] } | null; scartata: boolean | null; letta: string | null; giorno: string | null; creata: string | null }
-export type Candidata = { notizia: number | null; articolo: number; sezione: Sezione; titolo: string; inglese: boolean; testo: string; testate: number; seguito: boolean; data: number; ultimi: string[] }
+export type Candidata = { notizia: number | null; articolo: number; sezione: Sezione; titolo: string; testo: string; testate: number; seguito: boolean; data: number; ultimi: string[] }
 
 export function candidate(righe: Riga[], oggi: string, adesso = Date.now()): Candidata[] {
   const gruppi = new Map<string, Riga[]>()
@@ -30,7 +30,7 @@ export function candidate(righe: Riga[], oggi: string, adesso = Date.now()): Can
     if (data < adesso - oreDaLeggere(tema) * ORE) continue
     const ultimi = testate > 1 ? [...g].sort((a, b) => +new Date(b.data) - +new Date(a.data)).slice(0, 5).map(x => x.tradotto?.split("\n")[0] || x.titolo) : []
     const r = g.find(x => x.lingua === "it") ?? prima, [tradotto, ...resto] = r.tradotto?.split("\n") ?? []
-    esito.push({ notizia: prima.notizia_id, articolo: r.id, sezione: tema ?? "primo", titolo: prima.analisi?.titolo ?? (tradotto || r.titolo), inglese: !prima.analisi && !tradotto && r.lingua === "en",
+    esito.push({ notizia: prima.notizia_id, articolo: r.id, sezione: tema ?? "primo", titolo: prima.analisi?.titolo ?? (tradotto || r.titolo),
       testo: prima.analisi?.sintesi.replace(/\s*\[[\d,\s]+\]/g, "") ?? (resto.join(" ") || r.testo), testate, seguito: g.some(x => x.seguito), data, ultimi })
   }
   return esito.sort((a, b) => Number(b.seguito) - Number(a.seguito) || b.testate - a.testate || b.data - a.data)
@@ -50,7 +50,7 @@ export async function dividiPerTema(assegna: typeof assegnaTemi | null = haClaud
   return [...avvisi]
 }
 
-export async function scegliOggi(scegli: typeof scegliNotizie | null = haClaude() ? scegliNotizie : null): Promise<string[]> {
+export async function scegliOggi(scegli: typeof scegliNotizie | null = haClaude() ? scegliNotizie : null, scrivi = scriviInBreve): Promise<string[]> {
   const oggi = giornoDi()
   const [righe, lette, scartate, profilo] = await Promise.all([
     q<Riga>(`SELECT a.id, a.notizia_id, f.nome AS fonte, f.lingua, a.titolo, a.tradotto, left(a.testo, 1200) AS testo, a.tema, a.data, n.analisi, n.scartata, n.letta, s.giorno, s.creata,
@@ -66,13 +66,18 @@ export async function scegliOggi(scegli: typeof scegliNotizie | null = haClaude(
   const riempi = async (sezione: Sezione) => {
     const posti = PER_TEMA - (lette.find(l => l.tema === sezione)?.quante ?? 0)
     const voci = tutte.filter(c => sezione === "primo" ? c.testate > 1 : c.sezione === sezione && !prese.has(c.notizia)).slice(0, CANDIDATE)
-    let scelte: { n: number; titolo: string; riga: string }[] = []
+    let scelte: number[] = []
     if (posti > 0 && voci.length) try {
-      scelte = scegli ? await scegli(nomeSezione(sezione), posti, voci, scartate.map(s => s.titolo), profilo ?? "") : voci.slice(0, posti).map((_, i) => ({ n: i + 1, titolo: "", riga: "" }))
+      scelte = scegli ? await scegli(nomeSezione(sezione), posti, voci, scartate.map(s => s.titolo), profilo ?? "") : voci.slice(0, posti).map((_, i) => i + 1)
+      // Un posto in primo piano va al fatto senza tema più ripreso, che altrimenti non avrebbe una sezione
+      const orfana = voci.findIndex(c => c.sezione === "primo" && c.testate > 2) + 1
+      if (sezione === "primo" && posti === PER_TEMA && orfana && !scelte.some(n => voci[n - 1].sezione === "primo")) scelte = [...scelte.slice(0, PER_TEMA - 1), orfana]
     } catch (e) { avvisi.add(`Pagina Oggi, ${nomeSezione(sezione)}: ${String((e as Error).message).slice(0, 150)}`); return }
     const tenute: number[] = []
-    for (const [posto, s] of scelte.entries()) {
-      const c = voci[s.n - 1], titolo = (c.inglese || c.testate > 1) && s.titolo ? s.titolo : c.titolo
+    await Promise.all(scelte.map(async (n, posto) => {
+      const c = voci[n - 1]
+      // Se la scrittura non riesce la notizia resta, con il titolo originale e senza riga
+      const { titolo, riga } = scegli ? await scrivi(c).catch(e => { avvisi.add(`Pagina Oggi: ${String((e as Error).message).slice(0, 150)}`); return { titolo: c.titolo, riga: "" } }) : { titolo: c.titolo, riga: "" }
       // Gli articoli vecchi dei temi lenti non hanno ancora una notizia
       if (!c.notizia) {
         c.notizia = (await q<{ id: number }>(`INSERT INTO notizie (titolo, aggiornata) VALUES ($1, $2) RETURNING id`, [titolo, new Date(c.data).toISOString()]))[0].id
@@ -80,8 +85,8 @@ export async function scegliOggi(scegli: typeof scegliNotizie | null = haClaude(
       }
       tenute.push(c.notizia)
       await q(`INSERT INTO scelte (notizia_id, giorno, tema, posto, titolo, riga) VALUES ($1, $2, $3, $4, $5, $6)
-        ON CONFLICT (notizia_id) DO UPDATE SET giorno = EXCLUDED.giorno, tema = EXCLUDED.tema, posto = EXCLUDED.posto, titolo = EXCLUDED.titolo, riga = EXCLUDED.riga, creata = now()`, [c.notizia, oggi, sezione, posto, titolo, s.riga])
-    }
+        ON CONFLICT (notizia_id) DO UPDATE SET giorno = EXCLUDED.giorno, tema = EXCLUDED.tema, posto = EXCLUDED.posto, titolo = EXCLUDED.titolo, riga = EXCLUDED.riga, creata = now()`, [c.notizia, oggi, sezione, posto, titolo, riga])
+    }))
     await q(`DELETE FROM scelte s USING notizie n WHERE n.id = s.notizia_id AND n.letta IS NULL AND s.giorno = $1 AND s.tema = $2 AND NOT s.notizia_id = ANY($3::int[])`, [oggi, sezione, tenute])
   }
   // Il primo piano sceglie fra tutti i temi, poi i temi si riempiono con il resto

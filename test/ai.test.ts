@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { inMiliardi, ripulisci, senzaTrilioni } from "../src/lib/ai.ts"
+import { inMiliardi, ripulisci, soloFatti, senzaTrilioni } from "../src/lib/ai.ts"
 
 const d = (a: number, b: number, incompatibili: boolean) => ({ fatto: "Morti", a: { n: a, dato: "28" }, b: { n: b, dato: "40" }, spiegazione: "", incompatibili })
 const base = { estranei: [], titolo: "T", sintesi: "S", temi: [], punti_comuni: "", prospettive: [] }
@@ -20,4 +20,9 @@ test("i trilioni inglesi diventano miliardi", () => {
 test("i trillion si convertono prima di arrivare al modello", () => {
   assert.equal(inMiliardi("$1.2tn vs $900bn, 2 trillion, £1.35trn, a $3-trillion plan"), "$1,200 billion vs $900bn, 2,000 billion, £1,350 billion, a $3,000-billion plan")
   assert.equal(inMiliardi("10 tnt, 5 tons, 1,2 miliardi"), "10 tnt, 5 tons, 1,2 miliardi")
+})
+
+test("le righe che parlano del testo si scartano", () => {
+  for (const r of ["Secondo la voce, è così", "Il testo indica un calo", "L'articolo spiega come", "Un calo; il post invita a provare"]) assert.equal(soloFatti(r), "")
+  for (const r of ["Il testo della legge cambia", "Lo scrive Il Post oggi", "Calano i prezzi"]) assert.equal(soloFatti(r), r)
 })
