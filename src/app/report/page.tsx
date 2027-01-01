@@ -22,6 +22,6 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
       <p className="tenue">Scegli da 2 a 12 notizie della settimana: Claude scrive quadro d'insieme, punti chiave e implicazioni.</p>
       {errore && <p className="problema" role="alert">{errore}</p>}
       {notizie.length ? <><ul className="scelte">{notizie.map(n => <li key={n.id}><label><input type="checkbox" name="notizia" value={n.id} /><span>{n.titolo} <span className="tenue">· {n.testate} testate</span></span></label></li>)}</ul>
-        <div><Invia testo="Scrivi il report" attesa="Scrivo…" /></div></> : <p className="nota">Nessuna notizia analizzata: premi Aggiorna nella pagina Notizie.</p>}</form>
+        <div><Invia testo="Scrivi il report" attesa="Scrivo…" /></div></> : <p className="nota">Nessuna notizia analizzata: premi Aggiorna nella pagina Oggi.</p>}</form>
   </>
 }

@@ -110,3 +110,14 @@ export async function sintetizza(f: FormData) {
   revalidatePath(torna)
   redirect(problema ? `${torna}?errore=${encodeURIComponent(problema)}` : torna)
 }
+
+export async function scarta(f: FormData) {
+  await richiediAccesso()
+  await q(`UPDATE notizie SET scartata = true WHERE id = $1`, [Number(campo(f, "id"))])
+  revalidatePath("/")
+}
+
+export async function segnaLetta(id: number) {
+  await richiediAccesso()
+  if (Number.isInteger(id) && (await q(`UPDATE notizie SET letta = now() WHERE id = $1 AND letta IS NULL RETURNING id`, [id])).length) revalidatePath("/")
+}

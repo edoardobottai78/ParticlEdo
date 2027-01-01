@@ -21,6 +21,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS suggeriti (id serial PRIMARY KEY, chiave text NOT NULL UNIQUE, feed text NOT NULL, nome text NOT NULL, autore text NOT NULL, immagine text, tema text, notizia_id int REFERENCES notizie(id) ON DELETE SET NULL, perche text NOT NULL DEFAULT '', titolo text, testo text, audio text, pagina text, durata int, data timestamptz, trascrizione text, nascosto boolean NOT NULL DEFAULT false, creato timestamptz NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS report (id serial PRIMARY KEY, titolo text NOT NULL, contenuto jsonb NOT NULL, nota int, creato timestamptz NOT NULL DEFAULT now())`,
   `ALTER TABLE articoli ADD COLUMN IF NOT EXISTS sintesi jsonb`,
+  // scelte: la pagina Oggi. creata dice se una notizia già proposta è cresciuta dopo
+  `ALTER TABLE notizie ADD COLUMN IF NOT EXISTS scartata boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE notizie ADD COLUMN IF NOT EXISTS letta timestamptz`,
+  `CREATE TABLE IF NOT EXISTS scelte (notizia_id int PRIMARY KEY REFERENCES notizie(id) ON DELETE CASCADE, giorno text NOT NULL, tema text NOT NULL, posto int NOT NULL, titolo text NOT NULL, riga text NOT NULL, creata timestamptz NOT NULL DEFAULT now())`,
   // nota: il numero della nota in ItoEdo, quando è stata salvata
   `ALTER TABLE notizie ADD COLUMN IF NOT EXISTS nota int`,
   `CREATE TABLE IF NOT EXISTS ascolti (trascrizione text PRIMARY KEY, sintesi jsonb NOT NULL)`,

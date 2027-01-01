@@ -3,6 +3,7 @@ import { ASSENTE, scaricaFeed } from "./feed.ts"
 import { scaricaTesto } from "./pagina.ts"
 import { chiaveTitolo, coppieDubbie, fondi, raggruppa, SOGLIA_SICURA, type Articolo, type Gruppo } from "./gruppi.ts"
 import { aggiornaPodcast } from "./podcast.ts"
+import { scegliOggi } from "./oggi.ts"
 import { suggerisci } from "./suggerimenti.ts"
 import type { Feed } from "./testate.ts"
 import { oreDaLeggere } from "./temi.ts"
@@ -176,10 +177,13 @@ export async function analizzaNuove(massimo = 30, analizzatore = analizza, finoA
   const tetto = Number(process.env.MAX_ANALISI_GIORNO) || 30
   let fatte = await analisiDiOggi(), analizzate = 0
   // Solo notizie di almeno due testate, cambiate dall'ultima analisi
-  const coda = await q<{ id: number }>(`SELECT n.id FROM notizie n JOIN articoli a ON a.notizia_id = n.id
-    WHERE n.aggiornata > now() - interval '36 hours' GROUP BY n.id
-    HAVING count(DISTINCT a.fonte_id) > 1 AND n.firma IS DISTINCT FROM string_agg(a.id::text, ',' ORDER BY a.id)
-    ORDER BY count(DISTINCT a.fonte_id) DESC, n.aggiornata DESC LIMIT $1`, [Math.max(0, Math.min(massimo, tetto - fatte))])
+  // A turno fra i temi, altrimenti geopolitica e finanza prendono quasi tutto il tetto
+  const coda = await q<{ id: number }>(`SELECT id FROM (SELECT n.id, n.aggiornata, count(DISTINCT a.fonte_id) AS testate,
+      row_number() OVER (PARTITION BY mode() WITHIN GROUP (ORDER BY a.tema) ORDER BY count(DISTINCT a.fonte_id) DESC, n.aggiornata DESC) AS turno
+    FROM notizie n JOIN articoli a ON a.notizia_id = n.id
+    WHERE n.aggiornata > now() - interval '36 hours' AND NOT n.scartata GROUP BY n.id
+    HAVING count(DISTINCT a.fonte_id) > 1 AND n.firma IS DISTINCT FROM string_agg(a.id::text, ',' ORDER BY a.id)) x
+    ORDER BY turno, testate DESC, aggiornata DESC LIMIT $1`, [Math.max(0, Math.min(massimo, tetto - fatte))])
   for (let i = 0; i < coda.length; i += 5) {
     if (Date.now() > finoA) { avvisi.push("Tempo finito: le altre notizie si analizzano al prossimo aggiornamento"); break }
     const gruppo = coda.slice(i, i + 5)
@@ -199,6 +203,7 @@ export async function aggiorna(): Promise<Esito> {
   avvisi.push(...deiPodcast)
   avvisi.push(...await collega())
   const ai = haClaude() ? await analizzaNuove(30, analizza, inizio + 200_000) : { analizzate: 0, avvisi: ["Manca ANTHROPIC_API_KEY: niente sintesi e confronto"] }
+  avvisi.push(...await scegliOggi().catch(e => [`Pagina Oggi: ${errore(e)}`]))
   if (Date.now() < inizio + 180_000) avvisi.push(...await suggerisci().catch(e => [`Podcast suggeriti: ${errore(e)}`]))
   else avvisi.push("Podcast suggeriti: rimandati al prossimo aggiornamento")
   // Restano un mese di notizie e tutte quelle su cui hai fatto domande

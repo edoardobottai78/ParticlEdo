@@ -1,0 +1,50 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+process.env.DATI_LOCALI = "memory://"
+delete process.env.DATABASE_URL
+const { q } = await import("../src/lib/db.ts")
+const { scegliOggi, selezione } = await import("../src/lib/oggi.ts")
+
+const visti: Record<string, string[]> = {}
+const finta = (async (tema: string, massimo: number, voci: { titolo: string }[]) => {
+  visti[tema] = voci.map(v => v.titolo)
+  return voci.slice(0, massimo).map((v, i) => ({ n: i + 1, titolo: `IT ${v.titolo}`, riga: "riga" }))
+}) as never
+
+test("sceglie fino a 3 notizie per tema, tiene le lette e non ripropone quelle viste", async () => {
+  await q(`DELETE FROM fonti`)
+  for (const [id, lingua] of [["a", "it"], ["b", "it"], ["en", "en"]]) await q(`INSERT INTO fonti (id, nome, lingua, feed) VALUES ($1, $1, $2, '[]')`, [id, lingua])
+  let n = 0
+  const articolo = async (fonte: string, titolo: string, tema: string | null, ore: number, notizia: number | null) =>
+    q(`INSERT INTO articoli (fonte_id, url, titolo, chiave, testo, autore, tema, data, notizia_id) VALUES ($1, $2, $3, $2, 'testo', '', $4, $5, $6)`, [fonte, `https://x/${++n}`, titolo, tema, new Date(Date.now() - ore * 3600_000).toISOString(), notizia])
+  const notizia = async (t: string) => (await q(`INSERT INTO notizie (titolo, aggiornata) VALUES ($1, now()) RETURNING id`, [t]))[0].id as number
+  for (let i = 1; i <= 5; i++) await articolo("a", `Geo ${i}`, "geopolitica", i, await notizia(`Geo ${i}`))
+  const doppia = await notizia("Doppia"); await articolo("a", "Doppia", "geopolitica", 20, doppia); await articolo("b", "Doppia", null, 20, doppia)
+  const cronaca = await notizia("Cronaca"); await articolo("a", "Cronaca", null, 2, cronaca); await articolo("b", "Cronaca", null, 2, cronaca)
+  await articolo("a", "Generica", null, 2, await notizia("Generica"))
+  await articolo("a", "Vecchia", "geopolitica", 60, await notizia("Vecchia"))
+  await articolo("en", "Recipe", "food", 24 * 9, null)
+
+  assert.deepEqual(await scegliOggi(finta), [])
+  assert.deepEqual(visti, { "In primo piano": ["Cronaca"], Geopolitica: ["Doppia", "Geo 1", "Geo 2", "Geo 3", "Geo 4", "Geo 5"], "Food & Bev": ["Recipe"] })
+  const prima = await selezione(), di = (t: string, s = prima) => s.scelte.filter(x => x.tema === t).map(x => x.titolo)
+  assert.deepEqual(di("geopolitica"), ["Doppia", "Geo 1", "Geo 2"])
+  assert.deepEqual(di("food"), ["IT Recipe"], "il titolo inglese si mostra in italiano e l'articolo riceve una notizia")
+
+  // Una letta resta, una scartata sparisce e libera il posto
+  await q(`UPDATE notizie SET letta = now() WHERE id = $1`, [doppia])
+  await q(`UPDATE notizie SET scartata = true WHERE titolo = 'Geo 1'`)
+  await scegliOggi(finta)
+  assert.deepEqual(di("geopolitica", await selezione()), ["Doppia", "Geo 2", "Geo 3"])
+
+  // Se Claude non risponde la selezione resta com'era
+  assert.equal((await scegliOggi((async () => { throw new Error("giù") }) as never)).length > 0, true)
+  assert.deepEqual(di("geopolitica", await selezione()), ["Doppia", "Geo 2", "Geo 3"])
+
+  // Il giorno dopo non tornano, salvo quelle cresciute
+  await q(`UPDATE scelte SET giorno = '2000-01-01', creata = now() - interval '30 minutes'`)
+  const [{ id: geo3 }] = await q(`SELECT id FROM notizie WHERE titolo = 'Geo 3'`)
+  await articolo("b", "Geo 3 bis", "geopolitica", 0.1, geo3); await articolo("en", "Geo 3 ter", "geopolitica", 0.1, geo3)
+  await scegliOggi(finta)
+  assert.deepEqual(visti.Geopolitica, ["Geo 3", "Geo 4", "Geo 5"])
+})

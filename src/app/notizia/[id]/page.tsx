@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { segui } from "@/app/azioni"
+import { Letta } from "@/app/letta"
 import { Itoedo } from "@/app/itoedo"
 import { ChiediSintesi, Sintesi } from "@/app/sintesi"
 import { Chiedi } from "@/app/pezzi"
@@ -46,7 +47,7 @@ export default async function Pagina({ params, searchParams }: Props) {
   const a = n.analisi, fonti = a?.fonti ?? articoli
   const posizione = (nome: string) => articoli.find(x => x.fonte === nome)?.posizione ?? null
   const prospettive = [...(a?.prospettive ?? [])].sort((x, y) => (posizione(x.fonte) ?? 9) - (posizione(y.fonte) ?? 9))
-  return <article className="notizia">
+  return <article className="notizia"><Letta id={n.id} />
     <h1>{n.titolo}</h1><p className="tenue">Ultimo articolo {quando(n.aggiornata)}</p>
     <Itoedo tipo="notizia" id={n.id} nota={n.nota} esito={esito} />
     {a ? <><p className="sintesi"><Citato testo={a.sintesi} fonti={fonti} /></p>{a.per_te && <p><strong>Per te:</strong> <Citato testo={a.per_te} fonti={fonti} /></p>}</>
