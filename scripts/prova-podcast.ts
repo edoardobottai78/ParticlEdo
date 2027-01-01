@@ -1,4 +1,4 @@
-// Cerca subito i podcast da suggerire, senza aspettare Aggiorna, e sostituisce quelli di prima. Fa tre chiamate a Claude.
+// Cerca subito i podcast da suggerire, senza aspettare Aggiorna, e sostituisce quelli di prima. Fa quattro chiamate a Claude.
 // Ad app ferma: node --env-file=.env.local scripts/prova-podcast.ts
 import { q } from "../src/lib/db.ts"
 import { episodiSuggeriti, podcastSuggeriti, suggerisci } from "../src/lib/suggerimenti.ts"

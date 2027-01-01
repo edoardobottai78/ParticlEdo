@@ -1,4 +1,4 @@
-import { haClaude, paroleDaCercare, riassumiEpisodio, scegliEpisodi, scegliPodcast } from "./ai.ts"
+import { descriviEpisodi, haClaude, paroleDaCercare, riassumiEpisodio, scegliEpisodi, scegliPodcast } from "./ai.ts"
 import { leggi, q, scrivi } from "./db.ts"
 import { pulisci, USER_AGENT } from "./feed.ts"
 import { simili } from "./gruppi.ts"
@@ -13,7 +13,7 @@ const IN_INGLESE: Record<Tema, string> = {
   retail: "retail industry", consumer: "consumer technology", food: "food industry", crossfit: "crossfit", coaching: "leadership coaching",
 }
 
-const CLAUDE = { paroleDaCercare, scegliEpisodi, scegliPodcast }
+const CLAUDE = { descriviEpisodi, paroleDaCercare, scegliEpisodi, scegliPodcast }
 export async function suggerisci(ai: typeof CLAUDE | null = haClaude() ? CLAUDE : null): Promise<string[]> {
   const giorno = Math.floor(Date.now() / GIORNO)
   if ((await leggi("suggeriti_giorno")) === String(giorno)) return []
@@ -23,7 +23,7 @@ export async function suggerisci(ai: typeof CLAUDE | null = haClaude() ? CLAUDE 
   const fuori = new Set([...nascosti, ...(await q<{ feed: string }>(`SELECT feed FROM podcast`)).map(r => r.feed)])
   const profilo = (await leggi("profilo")) ?? ""
 
-  // Episodi sulle notizie con più testate, usciti dopo il fatto e più lunghi di un notiziario
+  // Episodi sulle notizie con più testate, usciti dopo il primo articolo e più lunghi di un notiziario
   const notizie = await q<{ id: number; titolo: string; sintesi: string | null; inizio: string }>(`SELECT n.id, n.titolo, n.analisi->>'sintesi' AS sintesi, min(a.data) AS inizio FROM notizie n JOIN articoli a ON a.notizia_id = n.id
     WHERE n.aggiornata > now() - interval '48 hours' AND n.analisi IS NOT NULL GROUP BY n.id ORDER BY count(DISTINCT a.fonte_id) DESC, n.aggiornata DESC LIMIT $1`, [NOTIZIE])
   const parole = ai && notizie.length ? await prova(() => ai.paroleDaCercare(notizie.map(n => n.titolo))) : []
@@ -31,7 +31,7 @@ export async function suggerisci(ai: typeof CLAUDE | null = haClaude() ? CLAUDE 
   await Promise.all(notizie.map(async (n, i) => {
     const p = parole.find(x => x.n === i + 1)
     const esiti = await Promise.all([...new Set(p ? [p.it, p.en] : [daCercare(n.titolo)])].filter(Boolean).map(t => prova(() => cercaEpisodi(t, 50))))
-    const trovati = [...new Map(esiti.flat().map(e => [e.audio, e])).values()].filter(e => +e.data > +new Date(n.inizio) - GIORNO / 4 && (e.durata === null || e.durata >= MINIMO) && !nascosti.has(e.podcast.feed))
+    const trovati = [...new Map(esiti.flat().map(e => [e.audio, e])).values()].filter(e => +e.data > +new Date(n.inizio) && (e.durata === null || e.durata >= MINIMO) && !nascosti.has(e.podcast.feed))
     // Con Claude a scegliere basta l'ordine di somiglianza; senza, serve una soglia
     const vicini = simili({ fonte: "", titolo: `${n.titolo} ${p?.en ?? ""}`, testo: n.sintesi ?? "", data: new Date() }, trovati.map((e, id) => ({ id, fonte: e.podcast.nome, titolo: e.titolo, testo: e.testo, data: e.data })), ai ? 0.02 : 0.15)
     for (const k of vicini.slice(0, 8)) candidati.push({ notizia: n, e: trovati[k] })
@@ -39,8 +39,9 @@ export async function suggerisci(ai: typeof CLAUDE | null = haClaude() ? CLAUDE 
   const scelti = !candidati.length ? [] : ai
     ? await prova(() => ai.scegliEpisodi(candidati.map(({ notizia, e }) => ({ notizia: notizia.titolo, podcast: e.podcast.nome, titolo: e.titolo, testo: e.testo, data: e.data })), profilo))
     : candidati.slice(0, 8).map((_, i) => ({ n: i + 1, perche: "" }))
-  await Promise.all(scelti.map(async ({ n, perche }) => {
-    const { notizia, e } = candidati[n - 1]
+  const frasi = ai && scelti.length ? await prova(() => ai.descriviEpisodi(scelti.map(s => candidati[s.n - 1].e))) : []
+  await Promise.all(scelti.map(async ({ n }, i) => {
+    const { notizia, e } = candidati[n - 1], perche = frasi.find(f => f.n === i + 1)?.perche ?? ""
     // Solo il feed del podcast dice se c'è una trascrizione
     const trascrizione = (await scaricaPodcast(e.podcast.feed, 20_000).catch(() => null))?.episodi.find(x => x.titolo === e.titolo)?.trascrizione ?? null
     await salva(e.audio, e.podcast, { notizia: notizia.id, perche, e: { ...e, trascrizione } })

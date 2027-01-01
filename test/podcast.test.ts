@@ -46,7 +46,7 @@ test("suggerisce episodi e podcast una volta al giorno e riassume dalla trascriz
   await q(`DELETE FROM podcast`)
   const [{ id }] = await q<{ id: number }>(`INSERT INTO notizie (titolo, aggiornata, analisi) VALUES ('Valanga sepolge villaggio in Kashmir', now(), '{"sintesi":"Valanga nel Kashmir"}') RETURNING id`)
   const [f] = await q(`SELECT id FROM fonti LIMIT 1`)
-  await q(`INSERT INTO articoli (fonte_id, notizia_id, url, titolo, chiave, testo, autore, data) VALUES ($1, $2, 'https://x/1', 't', 't', '', '', now())`, [f.id, id])
+  await q(`INSERT INTO articoli (fonte_id, notizia_id, url, titolo, chiave, testo, autore, data) VALUES ($1, $2, 'https://x/1', 't', 't', '', '', now() - interval '1 hour')`, [f.id, id])
   const vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n<v Ada>Ciao\n\n00:00:05.000 --> 00:00:09.000\na tutti\n\n00:01:00.000 --> 00:01:04.000\nLa valanga"
   const feed = xml(ep("Kashmir sotto la valanga", "d").replace("</item>", '<podcast:transcript url="https://t.it/a.srt" type="application/srt"/><podcast:transcript url="https://t.it/a.vtt" type="text/vtt"/></item>'))
   let ricerche = 0
@@ -58,7 +58,8 @@ test("suggerisce episodi e podcast una volta al giorno e riassume dalla trascriz
   }) as typeof fetch
   const ai = {
     paroleDaCercare: async () => [{ n: 1, it: "valanga Kashmir", en: "Kashmir avalanche" }],
-    scegliEpisodi: async (c: unknown[]) => { assert.equal(c.length, 1, "fuori i brevi, i vecchi e quelli su altro"); return [{ n: 1, perche: "Spiega" }] },
+    scegliEpisodi: async (c: unknown[]) => { assert.equal(c.length, 1, "fuori i brevi, i vecchi e quelli su altro"); return [{ n: 1, perche: "" }] },
+    descriviEpisodi: async () => [{ n: 1, perche: "Spiega" }],
     scegliPodcast: async (c: { nome: string }[]) => { assert.deepEqual(c.map(x => x.nome), ["vivo"]); return [{ n: 1, perche: "Racconta" }] },
   }
   assert.deepEqual(await suggerisci(ai), [])
