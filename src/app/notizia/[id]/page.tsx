@@ -45,7 +45,7 @@ export default async function Pagina({ params }: Props) {
       {a!.punti_comuni && <p><Citato testo={a!.punti_comuni} fonti={fonti} /></p>}
       <div className="prospettive">{prospettive.map(p => <div key={p.fonte}><h3>{p.fonte}</h3>
         {posizione(p.fonte) !== null && <p className="tenue">{POSIZIONI[String(posizione(p.fonte))]}</p>}
-        <p><Citato testo={p.taglio} fonti={fonti} /></p>{p.omette && <p className="omette">Non riporta: <Citato testo={p.omette} fonti={fonti} /></p>}</div>)}</div>
+        <p><Citato testo={p.taglio} fonti={fonti} /></p></div>)}</div>
       {a!.differenze.length > 0 && <><h3>Dove non coincidono</h3><ul>{a!.differenze.map(d => <li key={d}><Citato testo={d} fonti={fonti} /></li>)}</ul></>}
     </section>}
     <section><h2 className="sezione">Domande</h2>{domande.map(d => <div key={d.id} className="domanda"><h3>{d.domanda}</h3><p className="risposta">{d.risposta}</p></div>)}<Chiedi notizia={n.id} /></section>

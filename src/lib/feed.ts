@@ -53,9 +53,10 @@ export function leggiFeed(xml: string, adesso = new Date()): Voce[] {
   })
 }
 
+export const ASSENTE = "Sito non raggiungibile"
 export async function scaricaFeed(url: string): Promise<Voce[]> {
   const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(15_000) })
-    .catch(() => { throw new Error("Sito non raggiungibile") })
+    .catch(() => { throw new Error(ASSENTE) })
   if (!res.ok) throw new Error(`Il sito ha risposto ${res.status}`)
   const voci = leggiFeed(await res.text())
   if (!voci.length) throw new Error("Nessun articolo nel feed")

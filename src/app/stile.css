@@ -23,7 +23,7 @@ input, select, textarea { background: var(--carta); border: 1px solid var(--riga
 .elenco li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--riga) } .elenco a { text-decoration: none } .elenco a:hover { text-decoration: underline }
 .notizia { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr) } .notizia > section { display: grid; gap: 12px } .sintesi { font-size: 1.1rem; white-space: pre-line }
 .cita { display: inline-block; font-size: .7rem; line-height: 1; vertical-align: super; margin-left: 2px; padding: 2px 4px; border-radius: 4px; background: color-mix(in srgb, var(--accento) 16%, transparent); color: var(--accento); text-decoration: none }
-.prospettive { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px } .prospettive > div { background: var(--carta); border: 1px solid var(--riga); border-radius: 10px; padding: 14px; display: grid; gap: 6px; align-content: start } .omette { font-size: .9rem; color: var(--tenue) }
+.prospettive { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px } .prospettive > div { background: var(--carta); border: 1px solid var(--riga); border-radius: 10px; padding: 14px; display: grid; gap: 6px; align-content: start }
 .risposta { white-space: pre-wrap } .domanda { display: grid; gap: 4px } .chiedi { display: grid; gap: 8px }
 .originali li { padding: 12px 0; border-top: 1px solid var(--riga); display: grid; gap: 6px }
 .fonti li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 0; border-top: 1px solid var(--riga) } .fonti li > div { flex-basis: 100% } .fonti h2 { font-size: 1.05rem } .spenta { opacity: .6 }
