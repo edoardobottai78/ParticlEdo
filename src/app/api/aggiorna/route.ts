@@ -9,7 +9,9 @@ async function esegui() {
   try {
     // Due richieste insieme condividono lo stesso aggiornamento
     inCorso ??= aggiorna().finally(() => { inCorso = null })
-    return NextResponse.json(await inCorso)
+    const inizio = Date.now(), esito = await inCorso
+    console.log(`[aggiorna] ${Math.round((Date.now() - inizio) / 1000)} s`, JSON.stringify(esito))
+    return NextResponse.json(esito)
   } catch (e) {
     console.error("[aggiorna]", e)
     return NextResponse.json({ errore: "Aggiornamento non riuscito" }, { status: 500 })

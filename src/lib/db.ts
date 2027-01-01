@@ -38,11 +38,16 @@ async function apri(): Promise<Esegui> {
     const locale = new PGlite(process.env.DATI_LOCALI || ".dati")
     esegui = async (q, p = []) => (await locale.query(q, p)).rows as Riga[]
   }
+  const tabelle = (await esegui(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`)).map(r => r.table_name as string)
+  if (estraneo(tabelle)) throw new Error("DATABASE_URL punta al database di un'altra app: ParticlEdo non ci scrive. Serve un database nuovo")
   for (const s of SCHEMA) await esegui(s)
   for (const t of TESTATE)
     await esegui(`INSERT INTO fonti (id, nome, lingua, feed, attiva) VALUES ($1, $2, $3, $4::jsonb, $5) ON CONFLICT (id) DO NOTHING`, [t.id, t.nome, t.lingua, JSON.stringify(t.feed), !t.spenta])
   return esegui
 }
+
+// Un database con tabelle di altri e senza le nostre non si tocca
+export const estraneo = (tabelle: string[]) => tabelle.length > 0 && !(tabelle.includes("fonti") && tabelle.includes("impostazioni"))
 
 // Una sola connessione anche quando Next ricarica i moduli in sviluppo
 const globale = globalThis as unknown as { particledo?: Promise<Esegui> }

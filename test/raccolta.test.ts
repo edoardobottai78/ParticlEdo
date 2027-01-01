@@ -4,6 +4,7 @@ process.env.DATI_LOCALI = "memory://"
 delete process.env.DATABASE_URL; delete process.env.ANTHROPIC_API_KEY
 process.env.MAX_ANALISI_GIORNO = "2"
 const { q, leggi } = await import("../src/lib/db.ts")
+const { estraneo } = await import("../src/lib/db.ts")
 const { raccogli, collega, analizzaNuove, decidiDubbi, articoloDaLeggere, sintetizzaArticolo } = await import("../src/lib/raccolta.ts")
 
 const voce = (sito: string, n: number, titolo: string) => `<item><title>${titolo}</title><link>https://${sito}/${n}</link><description>${"testo ".repeat(300)}</description><pubDate>${new Date(Date.now() - 3600_000).toUTCString()}</pubDate></item>`
@@ -73,4 +74,10 @@ test("raccoglie, raggruppa, analizza, toglie gli estranei e rispetta il tetto", 
   assert.equal((await articoloDaLeggere(uno)).sintesi?.sintesi, (await articoloDaLeggere(uno)).titolo)
   assert.ok((await leggi("analisi_giorno"))?.endsWith(" 3"))
   assert.equal((await analizzaNuove(30, finta() as never)).analizzate, 0, "tetto raggiunto")
+})
+
+test("non scrive nel database di un'altra app", () => {
+  assert.equal(estraneo([]), false)
+  assert.equal(estraneo(["notes", "chunks"]), true)
+  assert.equal(estraneo(["fonti", "impostazioni", "notizie"]), false)
 })
