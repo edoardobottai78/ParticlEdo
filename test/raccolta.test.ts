@@ -9,7 +9,7 @@ const { raccogli, collega, analizzaNuove } = await import("../src/lib/raccolta.t
 const voce = (sito: string, n: number, titolo: string) => `<item><title>${titolo}</title><link>https://${sito}/${n}</link><description>${"testo ".repeat(300)}</description><pubDate>${new Date(Date.now() - 3600_000).toUTCString()}</pubDate></item>`
 const feed: Record<string, string> = {}
 globalThis.fetch = (async (u: string) => feed[u] ? new Response(`<rss><channel>${feed[u]}</channel></rss>`) : new Response("", { status: 503 })) as typeof fetch
-const finta = (estranei: number[] = []) => async (a: { fonte: string }[]) => ({ titolo: "Titolo", sintesi: "S [1]", punti_comuni: "", prospettive: a.map(x => ({ fonte: x.fonte, taglio: "t", omette: "" })), differenze: [], estranei })
+const finta = (estranei: number[] = []) => async (a: { fonte: string }[]) => ({ titolo: "Titolo", sintesi: "S [1]", per_te: "", punti_comuni: "", prospettive: a.map(x => ({ fonte: x.fonte, taglio: "t", omette: "" })), differenze: [], estranei })
 
 test("raccoglie, raggruppa, analizza, toglie gli estranei e rispetta il tetto", async () => {
   await q(`DELETE FROM fonti`)

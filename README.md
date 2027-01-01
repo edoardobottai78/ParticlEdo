@@ -18,7 +18,7 @@ Serve Node 22.18 o successivo. In locale i dati stanno nella cartella `.dati`. O
 2. `src/lib/gruppi.ts` li raggruppa per evento con le parole in comune e, se c'è `VOYAGE_API_KEY`, con il significato. Senza Voyage gli articoli italiani e inglesi sullo stesso evento restano spesso separati.
 3. `src/lib/ai.ts` chiede a Claude sintesi e confronto per le notizie di almeno due testate, e toglie gli articoli fuori posto. `MAX_ANALISI_GIORNO` limita la spesa.
 
-Il testo completo si legge dalla pagina solo quando l'articolo non è dichiarato a pagamento. Altrimenti si usa il sommario del feed.
+Il testo completo si legge dalla pagina, anche dentro l'app, solo quando l'articolo non è dichiarato a pagamento. Altrimenti si usa il sommario del feed. New York Times, Financial Times ed Economist nascono spente: si attivano dalla pagina Fonti.
 
 ## Controlli
 

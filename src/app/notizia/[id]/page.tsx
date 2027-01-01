@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { segui } from "@/app/azioni"
 import { Chiedi } from "@/app/pezzi"
@@ -8,8 +9,8 @@ import { POSIZIONI, quando } from "@/lib/formato"
 
 export const dynamic = "force-dynamic"
 type Props = { params: Promise<{ id: string }> }
-type Salvata = Analisi & { fonti: { url: string; fonte: string; titolo: string }[] }
-type Articolo = { id: number; url: string; titolo: string; testo: string; autore: string; data: string; fonte_id: string; fonte: string; posizione: number | null; seguita: boolean }
+type Salvata = Omit<Analisi, "per_te"> & { per_te?: string } & { fonti: { url: string; fonte: string; titolo: string }[] }
+type Articolo = { id: number; url: string; titolo: string; integrale: string | null; autore: string; data: string; fonte_id: string; fonte: string; posizione: number | null; seguita: boolean }
 
 const notizia = async (id: string) => /^\d{1,9}$/.test(id) ? (await q<{ id: number; titolo: string; aggiornata: string; analisi: Salvata | null }>(`SELECT * FROM notizie WHERE id = $1`, [Number(id)]))[0] : undefined
 export async function generateMetadata({ params }: Props): Promise<Metadata> { return { title: (await notizia((await params).id))?.titolo } }
@@ -29,7 +30,7 @@ export default async function Pagina({ params }: Props) {
   const n = await notizia((await params).id)
   if (!n) notFound()
   const [articoli, domande, seguiti] = await Promise.all([
-    q<Articolo>(`SELECT a.id, a.url, a.titolo, a.testo, a.autore, a.data, f.id AS fonte_id, f.nome AS fonte, f.posizione, f.seguita FROM articoli a JOIN fonti f ON f.id = a.fonte_id WHERE a.notizia_id = $1 ORDER BY a.data, a.id`, [n.id]),
+    q<Articolo>(`SELECT a.id, a.url, a.titolo, a.integrale, a.autore, a.data, f.id AS fonte_id, f.nome AS fonte, f.posizione, f.seguita FROM articoli a JOIN fonti f ON f.id = a.fonte_id WHERE a.notizia_id = $1 ORDER BY a.data, a.id`, [n.id]),
     q<{ id: number; domanda: string; risposta: string }>(`SELECT id, domanda, risposta FROM domande WHERE notizia_id = $1 ORDER BY id`, [n.id]),
     q<{ nome: string }>(`SELECT nome FROM giornalisti`),
   ])
@@ -38,7 +39,7 @@ export default async function Pagina({ params }: Props) {
   const prospettive = [...(a?.prospettive ?? [])].sort((x, y) => (posizione(x.fonte) ?? 9) - (posizione(y.fonte) ?? 9))
   return <article className="notizia">
     <h1>{n.titolo}</h1><p className="tenue">Ultimo articolo {quando(n.aggiornata)}</p>
-    {a ? <p className="sintesi"><Citato testo={a.sintesi} fonti={fonti} /></p>
+    {a ? <><p className="sintesi"><Citato testo={a.sintesi} fonti={fonti} /></p>{a.per_te && <p><strong>Per te:</strong> <Citato testo={a.per_te} fonti={fonti} /></p>}</>
       : <p className="nota">{new Set(articoli.map(x => x.fonte_id)).size > 1 ? "Sintesi e confronto non ancora pronti: arrivano con il prossimo aggiornamento." : "Ne parla una sola testata, quindi non c'è un confronto."}</p>}
     {prospettive.length > 1 && <section><h2 className="sezione">Come la raccontano</h2>
       {a!.punti_comuni && <p><Citato testo={a!.punti_comuni} fonti={fonti} /></p>}
@@ -51,6 +52,7 @@ export default async function Pagina({ params }: Props) {
     <section><h2 className="sezione">Articoli originali</h2><ul className="originali">{articoli.map(x => <li key={x.id}>
       <a href={x.url} target="_blank" rel="noreferrer">{x.titolo}</a>
       <div className="riga tenue"><span>{x.fonte} · {quando(x.data)}{x.autore && ` · ${x.autore}`}</span>
+        {x.integrale === "" ? <span>Solo sommario</span> : <Link href={`/leggi/${x.id}`} prefetch={false}>Leggi qui</Link>}
         <Segui tipo="fonte" valore={x.fonte_id} nome={x.fonte} attivo={x.seguita} />
         {firme(x.autore).map(nome => <Segui key={nome} tipo="giornalista" valore={nome} nome={nome} attivo={seguiti.some(s => s.nome === nome)} />)}</div>
     </li>)}</ul></section>

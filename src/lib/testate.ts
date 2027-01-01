@@ -1,5 +1,5 @@
-// Testate di partenza. Si attivano, disattivano e aggiungono dalla pagina Fonti.
-export type Testata = { id: string; nome: string; lingua: "it" | "en"; feed: string[] }
+// Testate di partenza. Quelle quasi tutte a pagamento nascono spente. Si attivano, disattivano e aggiungono dalla pagina Fonti.
+export type Testata = { id: string; nome: string; lingua: "it" | "en"; feed: string[]; spenta?: true }
 
 const sole = (s: string) => `https://www.ilsole24ore.com/rss/${s}.xml`
 const ansa = (s: string) => `https://www.ansa.it/sito/notizie/${s}/${s}_rss.xml`
@@ -14,9 +14,9 @@ export const TESTATE: Testata[] = [
   { id: "repubblica", nome: "la Repubblica", lingua: "it", feed: ["https://www.repubblica.it/rss/homepage/rss2.0.xml"] },
   { id: "bbc", nome: "BBC", lingua: "en", feed: ["https://feeds.bbci.co.uk/news/world/rss.xml", "https://feeds.bbci.co.uk/news/business/rss.xml", "https://feeds.bbci.co.uk/news/technology/rss.xml"] },
   { id: "guardian", nome: "The Guardian", lingua: "en", feed: ["https://www.theguardian.com/world/rss"] },
-  { id: "nyt", nome: "The New York Times", lingua: "en", feed: [nyt("World"), nyt("Business"), nyt("Technology")] },
-  { id: "ft", nome: "Financial Times", lingua: "en", feed: ["https://www.ft.com/rss/home"] },
-  { id: "economist", nome: "The Economist", lingua: "en", feed: ["https://www.economist.com/latest/rss.xml"] },
+  { id: "nyt", nome: "The New York Times", lingua: "en", feed: [nyt("World"), nyt("Business"), nyt("Technology")], spenta: true },
+  { id: "ft", nome: "Financial Times", lingua: "en", feed: ["https://www.ft.com/rss/home"], spenta: true },
+  { id: "economist", nome: "The Economist", lingua: "en", feed: ["https://www.economist.com/latest/rss.xml"], spenta: true },
   { id: "politico", nome: "Politico Europe", lingua: "en", feed: ["https://www.politico.eu/feed/"] },
   { id: "aljazeera", nome: "Al Jazeera", lingua: "en", feed: ["https://www.aljazeera.com/xml/rss/all.xml"] },
   { id: "ars", nome: "Ars Technica", lingua: "en", feed: ["https://feeds.arstechnica.com/arstechnica/index"] },

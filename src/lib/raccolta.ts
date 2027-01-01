@@ -74,16 +74,25 @@ export async function collega(): Promise<string[]> {
 
 type RigaTesto = { id: number; url: string; fonte: string; titolo: string; testo: string; integrale: string | null; data: string }
 
+const SELEZIONE = `SELECT a.id, a.url, f.nome AS fonte, a.titolo, a.testo, a.integrale, a.data FROM articoli a JOIN fonti f ON f.id = a.fonte_id`
+
+// integrale: null se non ancora cercato, vuoto se la pagina non lo permette
+async function completa(r: RigaTesto) {
+  if (r.integrale !== null) return
+  r.integrale = r.testo.length > 1500 ? r.testo : await scaricaTesto(r.url).catch(() => "")
+  await q(`UPDATE articoli SET integrale = $1 WHERE id = $2`, [r.integrale, r.id])
+}
+
+export async function articoloDaLeggere(id: number) {
+  const [r] = await q<RigaTesto & { notizia_id: number | null }>(`${SELEZIONE.replace("a.data FROM", "a.data, a.notizia_id FROM")} WHERE a.id = $1`, [id])
+  if (r) await completa(r)
+  return r
+}
+
 // Gli articoli di una notizia, con il testo completo dove la pagina lo permette
 export async function articoliConTesto(notizia: number) {
-  const righe = await q<RigaTesto>(`SELECT a.id, a.url, f.nome AS fonte, a.titolo, a.testo, a.integrale, a.data
-    FROM articoli a JOIN fonti f ON f.id = a.fonte_id WHERE a.notizia_id = $1 ORDER BY a.data, a.id LIMIT 12`, [notizia])
-  await Promise.all(righe.map(async r => {
-    if (r.integrale === null) {
-      r.integrale = r.testo.length > 1500 ? "" : await scaricaTesto(r.url).catch(() => "")
-      await q(`UPDATE articoli SET integrale = $1 WHERE id = $2`, [r.integrale, r.id])
-    }
-  }))
+  const righe = await q<RigaTesto>(`${SELEZIONE} WHERE a.notizia_id = $1 ORDER BY a.data, a.id LIMIT 12`, [notizia])
+  await Promise.all(righe.map(completa))
   return righe.map(r => ({ id: r.id, url: r.url, fonte: r.fonte, titolo: r.titolo, data: new Date(r.data), testo: r.integrale || r.testo }))
 }
 
@@ -95,7 +104,7 @@ async function analisiDiOggi() {
 
 export async function analizzaNotizia(id: number, analizzatore = analizza): Promise<Analisi> {
   const articoli = await articoliConTesto(id)
-  const analisi = await analizzatore(articoli, (await leggi("stile")) || STILE_BASE)
+  const analisi = await analizzatore(articoli, (await leggi("stile")) || STILE_BASE, (await leggi("profilo")) ?? "")
   // Un articolo fuori posto esce dalla notizia e ne apre una sua, senza rientrare al giro dopo
   const estranei = new Set(analisi.estranei.filter(n => n >= 1 && n <= articoli.length))
   if (estranei.size < articoli.length - 1) for (const n of estranei) {

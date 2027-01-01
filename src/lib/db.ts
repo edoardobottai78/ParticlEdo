@@ -30,7 +30,7 @@ async function apri(): Promise<Esegui> {
   }
   for (const s of SCHEMA) await esegui(s)
   for (const t of TESTATE)
-    await esegui(`INSERT INTO fonti (id, nome, lingua, feed) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (id) DO NOTHING`, [t.id, t.nome, t.lingua, JSON.stringify(t.feed)])
+    await esegui(`INSERT INTO fonti (id, nome, lingua, feed, attiva) VALUES ($1, $2, $3, $4::jsonb, $5) ON CONFLICT (id) DO NOTHING`, [t.id, t.nome, t.lingua, JSON.stringify(t.feed), !t.spenta])
   return esegui
 }
 

@@ -11,6 +11,7 @@ export type Testo = { fonte: string; titolo: string; data: Date; testo: string }
 const Analisi = z.object({
   titolo: z.string().describe("Titolo neutro in italiano, massimo 12 parole"),
   sintesi: z.string().describe("Sintesi nello stile richiesto, con riferimenti [n] agli articoli"),
+  per_te: z.string().describe("Una frase su cosa cambia per il lettore, in base al suo profilo. Stringa vuota se manca il profilo o non c'è un legame reale"),
   punti_comuni: z.string().describe("Una frase: i fatti su cui le testate concordano"),
   prospettive: z.array(z.object({
     fonte: z.string(),
@@ -32,12 +33,12 @@ const numerati = (articoli: Testo[], max: number) => articoli.map((a, i) =>
 let client: Anthropic | undefined
 const claude = () => (client ??= new Anthropic())
 
-export async function analizza(articoli: Testo[], stile: string): Promise<Analisi> {
+export async function analizza(articoli: Testo[], stile: string, profilo = ""): Promise<Analisi> {
   const risposta = await claude().messages.parse({
     model: MODELLO,
     max_tokens: 8000,
     system: `${REGOLE}\nConfronta come le testate raccontano lo stesso evento. Una voce in "prospettive" per ogni testata, con il nome scritto come in "fonte".`,
-    messages: [{ role: "user", content: `${numerati(articoli, 3500)}\n\nStile della sintesi scelto dal lettore: ${stile}` }],
+    messages: [{ role: "user", content: `${numerati(articoli, 3500)}\n\nStile della sintesi scelto dal lettore: ${stile}\n\nProfilo del lettore: ${profilo || "non indicato"}` }],
     output_config: { format: zodOutputFormat(Analisi), effort: "low" },
   })
   if (risposta.stop_reason !== "end_turn" || !risposta.parsed_output) throw new Error(`Analisi non riuscita: ${risposta.stop_reason}`)

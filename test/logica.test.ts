@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { indirizzo, leggiFeed } from "../src/lib/feed.ts"
 import { raggruppa, type Articolo } from "../src/lib/gruppi.ts"
 import { testoPagina } from "../src/lib/pagina.ts"
+import { paragrafi } from "../src/lib/formato.ts"
 
 const adesso = new Date("2027-01-01T12:00:00Z")
 
@@ -40,4 +41,9 @@ test("dalla pagina: legge i paragrafi, non gli articoli a pagamento", () => {
   const p = `<p>${"Frase di prova abbastanza lunga. ".repeat(20)}</p>`
   assert.ok(testoPagina(`<nav><p>${"menu ".repeat(50)}</p></nav><article>${p}</article>`).startsWith("Frase"))
   assert.equal(testoPagina(`<script type="application/ld+json">{"isAccessibleForFree":"False"}</script><article>${p}</article>`), "")
+  // Restano i paragrafi della pagina, non il blocco unico dei metadati
+  assert.equal(testoPagina(`<script type="application/ld+json">{"articleBody":"${"Frase intera di prova. ".repeat(20)}"}</script><article>${p}${p}</article>`).includes("\n"), true)
+  const blocco = Array(40).fill("Una frase di prova abbastanza lunga.").join(" ")
+  assert.equal(paragrafi(blocco).length, 14)
+  assert.equal(paragrafi(blocco).join(" "), blocco)
 })

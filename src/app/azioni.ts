@@ -20,6 +20,7 @@ export async function entra(f: FormData) {
 export async function salvaStile(f: FormData) {
   await richiediAccesso()
   await scrivi("stile", campo(f, "stile").slice(0, 1500))
+  await scrivi("profilo", campo(f, "profilo").slice(0, 1000))
   // Le notizie già analizzate si riscrivono nel nuovo stile, entro il tetto giornaliero
   await q(`UPDATE notizie SET firma = NULL WHERE aggiornata > now() - interval '36 hours'`)
   redirect("/stile?salvato=1")
