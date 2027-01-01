@@ -1,0 +1,41 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+process.env.DATI_LOCALI = "memory://"
+delete process.env.DATABASE_URL; delete process.env.VOYAGE_API_KEY
+process.env.MAX_ANALISI_GIORNO = "2"
+const { q, leggi } = await import("../src/lib/db.ts")
+const { raccogli, collega, analizzaNuove } = await import("../src/lib/raccolta.ts")
+
+const voce = (sito: string, n: number, titolo: string) => `<item><title>${titolo}</title><link>https://${sito}/${n}</link><description>${"testo ".repeat(300)}</description><pubDate>${new Date(Date.now() - 3600_000).toUTCString()}</pubDate></item>`
+const feed: Record<string, string> = {}
+globalThis.fetch = (async (u: string) => feed[u] ? new Response(`<rss><channel>${feed[u]}</channel></rss>`) : new Response("", { status: 503 })) as typeof fetch
+const finta = (estranei: number[] = []) => async (a: { fonte: string }[]) => ({ titolo: "Titolo", sintesi: "S [1]", punti_comuni: "", prospettive: a.map(x => ({ fonte: x.fonte, taglio: "t", omette: "" })), differenze: [], estranei })
+
+test("raccoglie, raggruppa, analizza, toglie gli estranei e rispetta il tetto", async () => {
+  await q(`DELETE FROM fonti`)
+  for (const id of ["a", "b", "c", "rotta"]) await q(`INSERT INTO fonti (id, nome, lingua, feed) VALUES ($1, $1, 'it', $2::jsonb)`, [id, JSON.stringify([`https://${id}/rss`])])
+  const altri = (s: string) => Array.from({ length: 8 }, (_, i) => voce(s, 50 + i, `Tema${s}${i} vario${s}${i}`)).join("")
+  feed["https://a/rss"] = voce("a", 1, "Valanga travolge villaggio nel Kashmir") + voce("a", 2, "Valanga travolge villaggio nel Kashmir!") + altri("a")
+  feed["https://b/rss"] = voce("b", 1, "Valanga travolge un villaggio nel Kashmir, 40 morti") + altri("b")
+  feed["https://c/rss"] = voce("c", 1, "Kashmir, valanga travolge villaggio: soccorsi") + altri("c")
+
+  const r = await raccogli()
+  assert.equal(r.nuovi, 27, "il titolo ripetuto dalla stessa testata si scarta")
+  assert.deepEqual(r.avvisi, ["rotta: Il sito ha risposto 503"])
+  assert.equal((await raccogli()).nuovi, 0)
+  await collega()
+  const [n] = await q(`SELECT notizia_id AS id, count(*)::int AS quanti FROM articoli GROUP BY 1 ORDER BY 2 DESC`)
+  assert.equal(n.quanti, 3)
+
+  assert.equal((await analizzaNuove(30, finta([3]) as never)).analizzate, 1)
+  assert.equal((await q(`SELECT 1 FROM articoli WHERE notizia_id = $1`, [n.id])).length, 2)
+  await collega()
+  assert.equal((await q(`SELECT 1 FROM articoli WHERE notizia_id = $1`, [n.id])).length, 2, "l'estraneo non rientra")
+  assert.equal((await analizzaNuove(30, finta() as never)).analizzate, 0, "senza novità non si paga di nuovo")
+
+  await q(`UPDATE notizie SET firma = NULL`)
+  const guasta = (async () => { throw new Error("giù") }) as never
+  assert.deepEqual(await analizzaNuove(30, guasta), { analizzate: 0, avvisi: ["giù", "Raggiunto il tetto di 2 analisi per oggi: le altre notizie arrivano domani"] })
+  assert.ok((await leggi("analisi_giorno"))?.endsWith(" 2"))
+  assert.equal((await analizzaNuove(30, finta() as never)).analizzate, 0, "tetto raggiunto")
+})

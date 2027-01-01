@@ -1,0 +1,49 @@
+import { neon } from "@neondatabase/serverless"
+import { TESTATE } from "./testate.ts"
+
+type Riga = Record<string, any>
+type Esegui = (sql: string, parametri?: unknown[]) => Promise<Riga[]>
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS fonti (id text PRIMARY KEY, nome text NOT NULL, lingua text NOT NULL, feed jsonb NOT NULL, posizione int, attiva boolean NOT NULL DEFAULT true, seguita boolean NOT NULL DEFAULT false)`,
+  `CREATE TABLE IF NOT EXISTS letture (url text PRIMARY KEY, fonte_id text NOT NULL REFERENCES fonti(id) ON DELETE CASCADE, quando timestamptz NOT NULL, ok boolean NOT NULL, dettaglio text NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS notizie (id serial PRIMARY KEY, titolo text NOT NULL, aggiornata timestamptz NOT NULL, analisi jsonb, firma text)`,
+  `CREATE TABLE IF NOT EXISTS articoli (id serial PRIMARY KEY, fonte_id text NOT NULL REFERENCES fonti(id) ON DELETE CASCADE, notizia_id int REFERENCES notizie(id) ON DELETE SET NULL, url text NOT NULL UNIQUE, titolo text NOT NULL, chiave text NOT NULL, testo text NOT NULL, integrale text, autore text NOT NULL, data timestamptz NOT NULL, vettore jsonb, escluso boolean NOT NULL DEFAULT false)`,
+  `CREATE INDEX IF NOT EXISTS articoli_data ON articoli (data DESC)`,
+  `CREATE INDEX IF NOT EXISTS articoli_notizia ON articoli (notizia_id)`,
+  `CREATE TABLE IF NOT EXISTS giornalisti (nome text PRIMARY KEY)`,
+  `CREATE TABLE IF NOT EXISTS impostazioni (chiave text PRIMARY KEY, valore text NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS domande (id serial PRIMARY KEY, notizia_id int NOT NULL REFERENCES notizie(id) ON DELETE CASCADE, domanda text NOT NULL, risposta text NOT NULL, quando timestamptz NOT NULL DEFAULT now())`,
+]
+
+async function apri(): Promise<Esegui> {
+  const url = process.env.DATABASE_URL
+  let esegui: Esegui
+  if (url) {
+    const sql = neon(url)
+    esegui = async (q, p = []) => (await sql.query(q, p)) as Riga[]
+  } else {
+    if (process.env.VERCEL) throw new Error("Manca DATABASE_URL: online serve un database Postgres")
+    const { PGlite } = await import("@electric-sql/pglite")
+    const locale = new PGlite(process.env.DATI_LOCALI || ".dati")
+    esegui = async (q, p = []) => (await locale.query(q, p)).rows as Riga[]
+  }
+  for (const s of SCHEMA) await esegui(s)
+  for (const t of TESTATE)
+    await esegui(`INSERT INTO fonti (id, nome, lingua, feed) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (id) DO NOTHING`, [t.id, t.nome, t.lingua, JSON.stringify(t.feed)])
+  return esegui
+}
+
+// Una sola connessione anche quando Next ricarica i moduli in sviluppo
+const globale = globalThis as unknown as { particledo?: Promise<Esegui> }
+export async function q<T = Riga>(sql: string, parametri: unknown[] = []): Promise<T[]> {
+  globale.particledo ??= apri().catch(e => { globale.particledo = undefined; throw e })
+  return (await (await globale.particledo)(sql, parametri)) as T[]
+}
+
+export async function leggi(chiave: string) {
+  return (await q<{ valore: string }>(`SELECT valore FROM impostazioni WHERE chiave = $1`, [chiave]))[0]?.valore ?? null
+}
+export async function scrivi(chiave: string, valore: string) {
+  await q(`INSERT INTO impostazioni (chiave, valore) VALUES ($1, $2) ON CONFLICT (chiave) DO UPDATE SET valore = EXCLUDED.valore`, [chiave, valore])
+}
