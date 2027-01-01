@@ -50,7 +50,7 @@ export async function dividiPerTema(assegna: typeof assegnaTemi | null = haClaud
   return [...avvisi]
 }
 
-export async function scegliOggi(scegli: typeof scegliNotizie | null = haClaude() ? scegliNotizie : null, scrivi = scriviInBreve): Promise<string[]> {
+export async function scegliOggi(scegli: typeof scegliNotizie | null = haClaude() ? scegliNotizie : null, scrivi: typeof scriviInBreve = scriviInBreve): Promise<string[]> {
   const oggi = giornoDi()
   const [righe, lette, scartate, profilo] = await Promise.all([
     q<Riga>(`SELECT a.id, a.notizia_id, f.nome AS fonte, f.lingua, a.titolo, a.tradotto, left(a.testo, 1200) AS testo, a.tema, a.data, n.analisi, n.scartata, n.letta, s.giorno, s.creata,
@@ -62,13 +62,13 @@ export async function scegliOggi(scegli: typeof scegliNotizie | null = haClaude(
     leggi("profilo"),
   ])
   const tutte = candidate(righe, oggi), avvisi = new Set<string>()
-  const prese = new Set<number | null>()
+  const prese = new Set<number | null>(), inPrimoPiano: string[] = []
   const riempi = async (sezione: Sezione) => {
     const posti = PER_TEMA - (lette.find(l => l.tema === sezione)?.quante ?? 0)
     const voci = tutte.filter(c => sezione === "primo" ? c.testate > 1 : c.sezione === sezione && !prese.has(c.notizia)).slice(0, CANDIDATE)
     let scelte: number[] = []
     if (posti > 0 && voci.length) try {
-      scelte = scegli ? await scegli(nomeSezione(sezione), posti, voci, scartate.map(s => s.titolo), profilo ?? "") : voci.slice(0, posti).map((_, i) => i + 1)
+      scelte = scegli ? await scegli(nomeSezione(sezione), posti, voci, scartate.map(s => s.titolo), profilo ?? "", inPrimoPiano) : voci.slice(0, posti).map((_, i) => i + 1)
       // Un posto in primo piano va al fatto senza tema più ripreso, che altrimenti non avrebbe una sezione
       const orfana = voci.findIndex(c => c.sezione === "primo" && c.testate > 2) + 1
       if (sezione === "primo" && posti === PER_TEMA && orfana && !scelte.some(n => voci[n - 1].sezione === "primo")) scelte = [...scelte.slice(0, PER_TEMA - 1), orfana]
@@ -77,7 +77,9 @@ export async function scegliOggi(scegli: typeof scegliNotizie | null = haClaude(
     await Promise.all(scelte.map(async (n, posto) => {
       const c = voci[n - 1]
       // Se la scrittura non riesce la notizia resta, con il titolo originale e senza riga
-      const { titolo, riga } = scegli ? await scrivi(c).catch(e => { avvisi.add(`Pagina Oggi: ${String((e as Error).message).slice(0, 150)}`); return { titolo: c.titolo, riga: "" } }) : { titolo: c.titolo, riga: "" }
+      const breve = scegli ? await scrivi(c).catch(e => { avvisi.add(`Pagina Oggi: ${String((e as Error).message).slice(0, 150)}`); return { titolo: c.titolo, riga: "" } }) : { titolo: c.titolo, riga: "" }
+      if (!breve) return
+      const { titolo, riga } = breve
       // Gli articoli vecchi dei temi lenti non hanno ancora una notizia
       if (!c.notizia) {
         c.notizia = (await q<{ id: number }>(`INSERT INTO notizie (titolo, aggiornata) VALUES ($1, $2) RETURNING id`, [titolo, new Date(c.data).toISOString()]))[0].id
@@ -91,7 +93,7 @@ export async function scegliOggi(scegli: typeof scegliNotizie | null = haClaude(
   }
   // Il primo piano sceglie fra tutti i temi, poi i temi si riempiono con il resto
   await riempi("primo")
-  for (const r of await q<{ id: number }>(`SELECT notizia_id AS id FROM scelte WHERE giorno = $1 AND tema = 'primo'`, [oggi])) prese.add(r.id)
+  for (const r of await q<{ id: number; titolo: string }>(`SELECT notizia_id AS id, titolo FROM scelte WHERE giorno = $1 AND tema = 'primo'`, [oggi])) { prese.add(r.id); inPrimoPiano.push(r.titolo) }
   await Promise.all(ID_TEMI.map(riempi))
   return [...avvisi]
 }

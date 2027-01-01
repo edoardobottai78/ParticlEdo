@@ -6,7 +6,9 @@ const { q } = await import("../src/lib/db.ts")
 const { dividiPerTema, scegliOggi, selezione } = await import("../src/lib/oggi.ts")
 
 const visti: Record<string, string[]> = {}
-const finta = (async (tema: string, massimo: number, voci: { titolo: string }[]) => {
+let primo: string[] = []
+const finta = (async (tema: string, massimo: number, voci: { titolo: string }[], _s: string[], _p: string, inPrimoPiano: string[]) => {
+  if (tema === "Geopolitica") primo = [...inPrimoPiano]
   visti[tema] = voci.map(v => v.titolo)
   return voci.slice(0, massimo).map((_, i) => i + 1)
 }) as never
@@ -36,6 +38,8 @@ test("sceglie fino a 3 notizie per tema, tiene le lette e non ripropone quelle v
   assert.ok(prima.scelte.every(x => x.titolo === `IT ${x.riga.slice(8)}`), "titolo e riga sono della stessa notizia")
   for (const x of prima.scelte) assert.ok((await q(`SELECT 1 FROM articoli WHERE notizia_id = $1 AND titolo = $2`, [x.id, x.riga.slice(8)])).length, "e portano alla notizia giusta")
 
+  assert.deepEqual(primo.sort(), ["IT Cronaca", "IT Doppia"], "ogni tema sa cosa c'è in primo piano")
+
   // Una letta resta, una scartata sparisce e libera il posto
   await q(`UPDATE notizie SET letta = now() WHERE id = $1`, [doppia])
   await q(`UPDATE notizie SET scartata = true WHERE titolo = 'Geo 1'`)
@@ -54,6 +58,10 @@ test("sceglie fino a 3 notizie per tema, tiene le lette e non ripropone quelle v
   await scegliOggi(finta, breve)
   assert.deepEqual(visti["In primo piano"], ["Geo 3"])
   assert.deepEqual(visti.Geopolitica, ["Geo 5"])
+
+  // Una voce senza notizia non si pubblica
+  await scegliOggi(finta, async v => v.titolo === "Geo 5" ? null : breve(v))
+  assert.deepEqual(di("geopolitica", await selezione()), [])
 
   // Gli articoli senza tema si controllano una volta sola
   await dividiPerTema((async (v: string[]) => new Map(v.flatMap((t, i) => t.startsWith("Generica") ? [[i + 1, "finanza"]] : []))) as never)
