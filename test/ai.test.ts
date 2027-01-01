@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { ripulisci, senzaTrilioni } from "../src/lib/ai.ts"
+import { inMiliardi, ripulisci, senzaTrilioni } from "../src/lib/ai.ts"
 
 const d = (a: number, b: number, incompatibili: boolean) => ({ fatto: "Morti", a: { n: a, dato: "28" }, b: { n: b, dato: "40" }, spiegazione: "", incompatibili })
 const base = { estranei: [], titolo: "T", sintesi: "S", temi: [], punti_comuni: "", prospettive: [] }
@@ -15,4 +15,9 @@ test("tiene solo contraddizioni vere fra testate diverse e legami diretti col pr
 test("i trilioni inglesi diventano miliardi", () => {
   assert.equal(senzaTrilioni("da 900 miliardi a 1,2 trilioni di dollari, poi 2 trilioni"), "da 900 miliardi a 1.200 miliardi di dollari, poi 2.000 miliardi")
   assert.equal(senzaTrilioni("circa 0.5 trilioni"), "circa 500 miliardi")
+})
+
+test("i trillion si convertono prima di arrivare al modello", () => {
+  assert.equal(inMiliardi("$1.2tn vs $900bn, 2 trillion, £1.35trn, a $3-trillion plan"), "$1,200 billion vs $900bn, 2,000 billion, £1,350 billion, a $3,000-billion plan")
+  assert.equal(inMiliardi("10 tnt, 5 tons, 1,2 miliardi"), "10 tnt, 5 tons, 1,2 miliardi")
 })
