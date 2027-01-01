@@ -6,7 +6,7 @@ import { chiaveTitolo, raggruppa, type Articolo } from "../src/lib/gruppi.ts"
 const articoli: Articolo[] = []
 const visti = new Set<string>()
 const limite = Date.now() - 48 * 3600_000
-const esiti = await Promise.all(TESTATE.flatMap(t => t.feed.map(async url => {
+const esiti = await Promise.all(TESTATE.flatMap(t => t.feed.map(async ({ url }) => {
   try { return { t, url, voci: await scaricaFeed(url), errore: "" } }
   catch (e) { return { t, url, voci: [] as Voce[], errore: String((e as Error).message) } }
 })))

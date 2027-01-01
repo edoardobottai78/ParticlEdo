@@ -9,11 +9,11 @@ const { raccogli, collega, analizzaNuove } = await import("../src/lib/raccolta.t
 const voce = (sito: string, n: number, titolo: string) => `<item><title>${titolo}</title><link>https://${sito}/${n}</link><description>${"testo ".repeat(300)}</description><pubDate>${new Date(Date.now() - 3600_000).toUTCString()}</pubDate></item>`
 const feed: Record<string, string> = {}
 globalThis.fetch = (async (u: string) => feed[u] ? new Response(`<rss><channel>${feed[u]}</channel></rss>`) : new Response("", { status: 503 })) as typeof fetch
-const finta = (estranei: number[] = []) => async (a: { fonte: string }[]) => ({ titolo: "Titolo", sintesi: "S [1]", per_te: "", punti_comuni: "", prospettive: a.map(x => ({ fonte: x.fonte, taglio: "t", omette: "" })), differenze: [], estranei })
+const finta = (estranei: number[] = []) => async (a: { fonte: string }[]) => ({ titolo: "Titolo", sintesi: "S [1]", per_te: "", temi: [], punti_comuni: "", prospettive: a.map(x => ({ fonte: x.fonte, taglio: "t", omette: "" })), differenze: [], estranei })
 
 test("raccoglie, raggruppa, analizza, toglie gli estranei e rispetta il tetto", async () => {
   await q(`DELETE FROM fonti`)
-  for (const id of ["a", "b", "c", "rotta"]) await q(`INSERT INTO fonti (id, nome, lingua, feed) VALUES ($1, $1, 'it', $2::jsonb)`, [id, JSON.stringify([`https://${id}/rss`])])
+  for (const id of ["a", "b", "c", "rotta"]) await q(`INSERT INTO fonti (id, nome, lingua, feed) VALUES ($1, $1, 'it', $2::jsonb)`, [id, JSON.stringify([{ url: `https://${id}/rss` }])])
   const altri = (s: string) => Array.from({ length: 8 }, (_, i) => voce(s, 50 + i, `Tema${s}${i} vario${s}${i}`)).join("")
   feed["https://a/rss"] = voce("a", 1, "Valanga travolge villaggio nel Kashmir") + voce("a", 2, "Valanga travolge villaggio nel Kashmir!") + altri("a")
   feed["https://b/rss"] = voce("b", 1, "Valanga travolge un villaggio nel Kashmir, 40 morti") + altri("b")
@@ -36,6 +36,12 @@ test("raccoglie, raggruppa, analizza, toglie gli estranei e rispetta il tetto", 
   await q(`UPDATE notizie SET firma = NULL`)
   const guasta = (async () => { throw new Error("giù") }) as never
   assert.deepEqual(await analizzaNuove(30, guasta), { analizzate: 0, avvisi: ["giù", "Raggiunto il tetto di 2 analisi per oggi: le altre notizie arrivano domani"] })
+  // Un feed con un tema lento si legge per due settimane
+  const vecchio = `<item><title>Ricetta</title><link>https://cibo/1</link><pubDate>${new Date(Date.now() - 9 * 86400_000).toUTCString()}</pubDate></item>`
+  feed["https://cibo/rss"] = vecchio; feed["https://gen/rss"] = vecchio.replace("cibo", "gen")
+  await q(`INSERT INTO fonti (id, nome, lingua, feed) VALUES ('cibo', 'cibo', 'it', '[{"url":"https://cibo/rss","tema":"food"}]'), ('gen', 'gen', 'it', '[{"url":"https://gen/rss"}]')`)
+  assert.equal((await raccogli()).nuovi, 1)
+  assert.equal((await q(`SELECT tema FROM articoli WHERE fonte_id = 'cibo'`))[0].tema, "food")
   assert.ok((await leggi("analisi_giorno"))?.endsWith(" 2"))
   assert.equal((await analizzaNuove(30, finta() as never)).analizzate, 0, "tetto raggiunto")
 })

@@ -2,9 +2,11 @@ import { q, leggi, scrivi } from "./db.ts"
 import { scaricaFeed } from "./feed.ts"
 import { scaricaTesto } from "./pagina.ts"
 import { chiaveTitolo, raggruppa, type Articolo, type Gruppo } from "./gruppi.ts"
+import type { Feed } from "./testate.ts"
+import { oreDaLeggere } from "./temi.ts"
 import { analizza, haClaude, vettori, STILE_BASE, type Analisi } from "./ai.ts"
 
-type Fonte = { id: string; nome: string; feed: string[] }
+type Fonte = { id: string; nome: string; feed: Feed[] }
 export type Esito = { nuovi: number; notizie: number; analizzate: number; avvisi: string[] }
 
 const ORE = 3600_000
@@ -12,25 +14,24 @@ const errore = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 200)
 
 export async function raccogli(): Promise<{ nuovi: number; avvisi: string[] }> {
   const fonti = await q<Fonte>(`SELECT id, nome, feed FROM fonti WHERE attiva`)
-  const limite = Date.now() - 48 * ORE
   let nuovi = 0
   const avvisi: string[] = []
-  const letture = await Promise.all(fonti.flatMap(f => f.feed.map(async url => {
-    try { return { f, url, voci: await scaricaFeed(url), errore: "" } }
-    catch (e) { return { f, url, voci: [], errore: errore(e) } }
+  const letture = await Promise.all(fonti.flatMap(f => f.feed.map(async ({ url, tema }) => {
+    try { return { f, url, tema, voci: await scaricaFeed(url), errore: "" } }
+    catch (e) { return { f, url, tema, voci: [], errore: errore(e) } }
   })))
-  for (const { f, url, voci, errore: problema } of letture) {
-    const recenti = voci.filter(v => +v.data > limite)
+  for (const { f, url, tema, voci, errore: problema } of letture) {
+    const ore = oreDaLeggere(tema), recenti = voci.filter(v => +v.data > Date.now() - ore * ORE)
     if (problema) avvisi.push(`${f.nome}: ${problema}`)
     await q(`INSERT INTO letture (url, fonte_id, quando, ok, dettaglio) VALUES ($1, $2, now(), $3, $4)
       ON CONFLICT (url) DO UPDATE SET quando = now(), ok = EXCLUDED.ok, dettaglio = EXCLUDED.dettaglio`,
-      [url, f.id, !problema, problema || `${recenti.length} articoli nelle ultime 48 ore`])
+      [url, f.id, !problema, problema || `${recenti.length} articoli negli ultimi ${ore / 24} giorni`])
     for (const v of recenti) {
-      const righe = await q(`INSERT INTO articoli (fonte_id, url, titolo, chiave, testo, autore, data)
-        SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::timestamptz
-        WHERE NOT EXISTS (SELECT 1 FROM articoli WHERE fonte_id = $1 AND chiave = $4 AND data > now() - interval '4 days')
+      const righe = await q(`INSERT INTO articoli (fonte_id, url, titolo, chiave, testo, autore, data, tema)
+        SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::timestamptz, $8::text
+        WHERE NOT EXISTS (SELECT 1 FROM articoli WHERE fonte_id = $1 AND chiave = $4 AND data > now() - interval '15 days')
         ON CONFLICT (url) DO NOTHING RETURNING id`,
-        [f.id, v.url, v.titolo, chiaveTitolo(v.titolo), v.testo, v.autore, v.data.toISOString()])
+        [f.id, v.url, v.titolo, chiaveTitolo(v.titolo), v.testo, v.autore, v.data.toISOString(), tema ?? null])
       nuovi += righe.length
     }
   }
@@ -79,7 +80,7 @@ const SELEZIONE = `SELECT a.id, a.url, f.nome AS fonte, a.titolo, a.testo, a.int
 // integrale: null se non ancora cercato, vuoto se la pagina non lo permette
 async function completa(r: RigaTesto) {
   if (r.integrale !== null) return
-  r.integrale = r.testo.length > 1500 ? r.testo : await scaricaTesto(r.url).catch(() => "")
+  r.integrale = r.testo.length > 1200 ? r.testo : await scaricaTesto(r.url).catch(() => "")
   await q(`UPDATE articoli SET integrale = $1 WHERE id = $2`, [r.integrale, r.id])
 }
 

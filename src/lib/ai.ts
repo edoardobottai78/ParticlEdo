@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod"
 import { z } from "zod"
+import { ID_TEMI, TEMI } from "./temi.ts"
 
 export const MODELLO = process.env.MODELLO || "claude-haiku-5-5"
 export const haClaude = () => Boolean(process.env.ANTHROPIC_API_KEY)
@@ -12,6 +13,7 @@ const Analisi = z.object({
   titolo: z.string().describe("Titolo neutro in italiano, massimo 12 parole"),
   sintesi: z.string().describe("Sintesi nello stile richiesto, con riferimenti [n] agli articoli"),
   per_te: z.string().describe("Una frase su cosa cambia per il lettore, in base al suo profilo. Stringa vuota se manca il profilo o non c'è un legame reale"),
+  temi: z.array(z.enum(ID_TEMI)).describe(`I temi di cui la notizia parla davvero, al massimo 2, anche nessuno: ${ID_TEMI.map(t => `${t} = ${TEMI[t].nome}`).join(", ")}`),
   punti_comuni: z.string().describe("Una frase: i fatti su cui le testate concordano"),
   prospettive: z.array(z.object({
     fonte: z.string(),

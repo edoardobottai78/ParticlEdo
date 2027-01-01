@@ -5,6 +5,7 @@ import { redirect } from "next/navigation"
 import { COOKIE, gettone, passwordGiusta, richiediAccesso } from "@/lib/accesso"
 import { q, scrivi } from "@/lib/db"
 import { scaricaFeed } from "@/lib/feed"
+import { eTema } from "@/lib/temi"
 
 const campo = (f: FormData, nome: string) => String(f.get(nome) ?? "").trim()
 
@@ -51,14 +52,14 @@ export async function aggiornaFonte(f: FormData) {
 
 export async function aggiungiFonte(f: FormData) {
   await richiediAccesso()
-  const nome = campo(f, "nome").slice(0, 60), url = campo(f, "url")
+  const nome = campo(f, "nome").slice(0, 60), url = campo(f, "url"), tema = campo(f, "tema")
   let problema = ""
   try {
     if (!nome) throw new Error("Scrivi il nome della testata")
     if (!/^https:\/\//.test(url)) throw new Error("L'indirizzo del feed deve iniziare con https://")
     await scaricaFeed(url)
     await q(`INSERT INTO fonti (id, nome, lingua, feed) VALUES ($1, $2, $3, $4::jsonb)`,
-      [`mia-${crypto.randomUUID().slice(0, 8)}`, nome, campo(f, "lingua") === "en" ? "en" : "it", JSON.stringify([url])])
+      [`mia-${crypto.randomUUID().slice(0, 8)}`, nome, campo(f, "lingua") === "en" ? "en" : "it", JSON.stringify([eTema(tema) ? { url, tema } : { url }])])
   } catch (e) { problema = String((e as Error).message).slice(0, 150) }
   redirect(problema ? `/fonti?errore=${encodeURIComponent(problema)}` : "/fonti")
 }
