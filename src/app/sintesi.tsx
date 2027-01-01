@@ -10,5 +10,6 @@ export function ChiediSintesi({ tipo, id, torna, errore }: { tipo: "articolo" | 
     {typeof errore === "string" && errore && <span role="alert" className="problema">{errore.slice(0, 200)}</span>}</form>
 }
 
-export const Sintesi = ({ s }: { s: SintesiArticolo }) => <section><h2 className="sezione">Sintesi AI</h2><p className="sintesi">{s.sintesi}</p>
-  {s.punti.length > 0 && <ul>{s.punti.map(p => <li key={p}>{p}</li>)}</ul>}</section>
+export const Sintesi = ({ s, url }: { s: SintesiArticolo; url: string }) => <section><h2 className="sezione">Sintesi AI</h2><p className="sintesi">{s.sintesi}</p>
+  {s.punti.length > 0 && <ul>{s.punti.map(p => <li key={p}>{p}</li>)}</ul>}
+  <p className="tenue">Può contenere errori: controlla le cifre <a href={url} target="_blank" rel="noreferrer">nell'articolo originale</a>.</p></section>

@@ -50,7 +50,7 @@ export default async function Pagina({ params, searchParams }: Props) {
     <h1>{n.titolo}</h1><p className="tenue">Ultimo articolo {quando(n.aggiornata)}</p>
     <Itoedo tipo="notizia" id={n.id} nota={n.nota} esito={esito} />
     {a ? <><p className="sintesi"><Citato testo={a.sintesi} fonti={fonti} /></p>{a.per_te && <p><strong>Per te:</strong> <Citato testo={a.per_te} fonti={fonti} /></p>}</>
-      : <>{!piu && articoli.filter(x => x.sintesi).map(x => <Sintesi key={x.id} s={x.sintesi!} />)}
+      : <>{!piu && articoli.filter(x => x.sintesi).map(x => <Sintesi key={x.id} s={x.sintesi!} url={x.url} />)}
         <p className="nota">{piu ? "Sintesi e confronto non ancora pronti: arrivano con il prossimo aggiornamento, oppure chiedili adesso." : "Ne parla una sola testata, quindi non c'è un confronto."}</p>
         {piu ? <ChiediSintesi tipo="notizia" id={n.id} torna={`/notizia/${n.id}`} errore={errore} /> : articoli.length > 0 && !articoli.some(x => x.sintesi) && !articoli.at(-1)!.breve && <ChiediSintesi tipo="articolo" id={articoli.at(-1)!.id} torna={`/notizia/${n.id}`} errore={errore} />}</>}
     {prospettive.length > 1 && <section><h2 className="sezione">Come la raccontano</h2>
