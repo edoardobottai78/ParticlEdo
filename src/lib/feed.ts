@@ -3,9 +3,9 @@ import { XMLParser } from "fast-xml-parser"
 export const USER_AGENT = "ParticlEdo/0.1 (personal RSS reader)"
 export type Voce = { url: string; titolo: string; testo: string; autore: string; data: Date }
 
-const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@", processEntities: false, parseTagValue: false })
-const lista = <T,>(x: T | T[] | undefined): T[] => (x === undefined ? [] : Array.isArray(x) ? x : [x])
-const stringa = (x: unknown): string =>
+export const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@", processEntities: false, parseTagValue: false })
+export const lista = <T,>(x: T | T[] | undefined): T[] => (x === undefined ? [] : Array.isArray(x) ? x : [x])
+export const stringa = (x: unknown): string =>
   typeof x === "string" ? x : Array.isArray(x) ? stringa(x[0]) : x && typeof x === "object" ? stringa((x as Record<string, unknown>)["#text"] ?? "") : ""
 
 const ENTITA: Record<string, string> = {

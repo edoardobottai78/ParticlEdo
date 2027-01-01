@@ -49,3 +49,8 @@ test("dalla pagina: legge i paragrafi, non gli articoli a pagamento", () => {
   assert.equal(paragrafi(blocco).length, 14)
   assert.equal(paragrafi(blocco).join(" "), blocco)
 })
+
+test("ricerca Spotify con caratteri speciali", async () => {
+  const { suSpotify } = await import("../src/lib/formato.ts")
+  assert.equal(suSpotify("episodes", "AC/DC: 50% in più?", "Radio"), "https://open.spotify.com/search/AC%20DC%3A%2050%20in%20pi%C3%B9%3F%20Radio/episodes")
+})

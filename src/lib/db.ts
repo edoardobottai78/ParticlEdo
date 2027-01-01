@@ -15,6 +15,14 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS giornalisti (nome text PRIMARY KEY)`,
   `CREATE TABLE IF NOT EXISTS impostazioni (chiave text PRIMARY KEY, valore text NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS domande (id serial PRIMARY KEY, notizia_id int NOT NULL REFERENCES notizie(id) ON DELETE CASCADE, domanda text NOT NULL, risposta text NOT NULL, quando timestamptz NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS podcast (id serial PRIMARY KEY, feed text NOT NULL UNIQUE, nome text NOT NULL, autore text NOT NULL, immagine text)`,
+  `CREATE TABLE IF NOT EXISTS episodi (id serial PRIMARY KEY, podcast_id int NOT NULL REFERENCES podcast(id) ON DELETE CASCADE, titolo text NOT NULL, testo text NOT NULL, audio text NOT NULL, pagina text, durata int, data timestamptz NOT NULL, trascrizione text, UNIQUE (podcast_id, titolo, data))`,
+  // chiave: l'audio per un episodio, il feed per un podcast. Nascosto: non mi interessa, non si ripropone
+  `CREATE TABLE IF NOT EXISTS suggeriti (id serial PRIMARY KEY, chiave text NOT NULL UNIQUE, feed text NOT NULL, nome text NOT NULL, autore text NOT NULL, immagine text, tema text, notizia_id int REFERENCES notizie(id) ON DELETE SET NULL, perche text NOT NULL DEFAULT '', titolo text, testo text, audio text, pagina text, durata int, data timestamptz, trascrizione text, nascosto boolean NOT NULL DEFAULT false, creato timestamptz NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS report (id serial PRIMARY KEY, titolo text NOT NULL, contenuto jsonb NOT NULL, nota int, creato timestamptz NOT NULL DEFAULT now())`,
+  // nota: il numero della nota in ItoEdo, quando è stata salvata
+  `ALTER TABLE notizie ADD COLUMN IF NOT EXISTS nota int`,
+  `CREATE TABLE IF NOT EXISTS ascolti (trascrizione text PRIMARY KEY, sintesi jsonb NOT NULL)`,
 ]
 
 async function apri(): Promise<Esegui> {

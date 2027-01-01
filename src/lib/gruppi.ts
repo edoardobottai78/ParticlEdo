@@ -113,3 +113,10 @@ export function coppieDubbie(gruppi: Gruppo[], massimo = 200): [Gruppo, Gruppo][
   }))
   return coppie.sort((a, b) => b.m - a.m).slice(0, massimo).map(x => x.c)
 }
+
+// Fra i candidati, quelli che parlano della stessa cosa: torna gli id, dal più vicino
+export function simili(a: Articolo, candidati: Articolo[], soglia = 0.12): number[] {
+  const { media } = confronto([a, ...candidati])
+  const solo = (x: Articolo): Gruppo => ({ id: null, articoli: [x] })
+  return candidati.map(c => ({ id: c.id, punti: media(solo(a), solo(c)) })).filter(c => c.punti >= soglia).sort((x, y) => y.punti - x.punti).map(c => c.id)
+}

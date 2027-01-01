@@ -2,6 +2,8 @@ import { q, leggi, scrivi } from "./db.ts"
 import { ASSENTE, scaricaFeed } from "./feed.ts"
 import { scaricaTesto } from "./pagina.ts"
 import { chiaveTitolo, coppieDubbie, fondi, raggruppa, SOGLIA_SICURA, type Articolo, type Gruppo } from "./gruppi.ts"
+import { aggiornaPodcast } from "./podcast.ts"
+import { suggerisci } from "./suggerimenti.ts"
 import type { Feed } from "./testate.ts"
 import { oreDaLeggere } from "./temi.ts"
 import { analizza, haClaude, stessoEvento, traduci, STILE_BASE, type Analisi } from "./ai.ts"
@@ -177,9 +179,11 @@ export async function analizzaNuove(massimo = 30, analizzatore = analizza) {
 }
 
 export async function aggiorna(): Promise<Esito> {
-  const { nuovi, avvisi } = await raccogli()
+  const [{ nuovi, avvisi }, deiPodcast] = await Promise.all([raccogli(), aggiornaPodcast().catch(e => [`Podcast: ${errore(e)}`])])
+  avvisi.push(...deiPodcast)
   avvisi.push(...await collega())
   const ai = haClaude() ? await analizzaNuove() : { analizzate: 0, avvisi: ["Manca ANTHROPIC_API_KEY: niente sintesi e confronto"] }
+  avvisi.push(...await suggerisci().catch(e => [`Podcast suggeriti: ${errore(e)}`]))
   // Restano un mese di notizie e tutte quelle su cui hai fatto domande
   await q(`DELETE FROM articoli a WHERE a.data < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM domande d WHERE d.notizia_id = a.notizia_id)`)
   await q(`DELETE FROM notizie n WHERE NOT EXISTS (SELECT 1 FROM articoli a WHERE a.notizia_id = n.id)`)
