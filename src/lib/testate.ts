@@ -1,6 +1,6 @@
 import type { Tema } from "./temi.ts"
 
-// Testate di partenza. Quelle quasi tutte a pagamento nascono spente.
+// Testate di partenza. Nascono spente quelle quasi tutte a pagamento e quelle che rifiutano la lettura (Il Post, Politico Europe).
 // Si attivano, disattivano e aggiungono dalla pagina Fonti. Un feed senza tema è generalista: il tema lo assegna Claude.
 export type Feed = { url: string; tema?: Tema }
 export type Testata = { id: string; nome: string; lingua: "it" | "en"; feed: Feed[]; spenta?: true }
@@ -16,14 +16,14 @@ export const TESTATE: Testata[] = [
   { id: "sole", nome: "Il Sole 24 Ore", lingua: "it", feed: [sole("mondo", "geopolitica"), sole("finanza", "finanza"), sole("economia", "finanza"), sole("tecnologia", "ai"), sole("italia")] },
   { id: "giornale", nome: "Il Giornale", lingua: "it", feed: [f("https://www.ilgiornale.it/arc/outboundfeeds/rss/")] },
   { id: "foglio", nome: "Il Foglio", lingua: "it", feed: [f("https://naxos.ilfoglio.it/api/v5/rss/stories/latest")] },
-  { id: "post", nome: "Il Post", lingua: "it", feed: [f("https://www.ilpost.it/feed/")] },
+  { id: "post", nome: "Il Post", lingua: "it", feed: [f("https://www.ilpost.it/feed/")], spenta: true },
   { id: "repubblica", nome: "la Repubblica", lingua: "it", feed: [f("https://www.repubblica.it/rss/homepage/rss2.0.xml")] },
   { id: "bbc", nome: "BBC", lingua: "en", feed: [bbc("world", "geopolitica"), bbc("business", "finanza"), bbc("technology", "ai")] },
   { id: "guardian", nome: "The Guardian", lingua: "en", feed: [f("https://www.theguardian.com/world/rss", "geopolitica")] },
   { id: "nyt", nome: "The New York Times", lingua: "en", feed: [nyt("World", "geopolitica"), nyt("Business", "finanza"), nyt("Technology", "ai")], spenta: true },
   { id: "ft", nome: "Financial Times", lingua: "en", feed: [f("https://www.ft.com/rss/home", "finanza")], spenta: true },
   { id: "economist", nome: "The Economist", lingua: "en", feed: [f("https://www.economist.com/latest/rss.xml")], spenta: true },
-  { id: "politico", nome: "Politico Europe", lingua: "en", feed: [f("https://www.politico.eu/feed/", "geopolitica")] },
+  { id: "politico", nome: "Politico Europe", lingua: "en", feed: [f("https://www.politico.eu/feed/", "geopolitica")], spenta: true },
   { id: "aljazeera", nome: "Al Jazeera", lingua: "en", feed: [f("https://www.aljazeera.com/xml/rss/all.xml")] },
   { id: "ars", nome: "Ars Technica", lingua: "en", feed: [f("https://feeds.arstechnica.com/arstechnica/index", "ai")] },
   { id: "mittr", nome: "MIT Technology Review", lingua: "en", feed: [f("https://www.technologyreview.com/feed/", "ai")] },
