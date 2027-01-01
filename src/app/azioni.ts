@@ -8,6 +8,7 @@ import { q, scrivi } from "@/lib/db"
 import { scaricaFeed } from "@/lib/feed"
 import { salvaNotizia, salvaReport } from "@/lib/itoedo"
 import { seguiPodcast } from "@/lib/podcast"
+import { analizzaNotizia, sintetizzaArticolo } from "@/lib/raccolta"
 import { eTema } from "@/lib/temi"
 
 const campo = (f: FormData, nome: string) => String(f.get(nome) ?? "").trim()
@@ -98,4 +99,14 @@ export async function inItoedo(f: FormData) {
   catch (e) { esito = String((e as Error).message).slice(0, 200) }
   revalidatePath(pagina)
   redirect(`${pagina}${esito ? `?esito=${encodeURIComponent(esito)}` : ""}#itoedo`)
+}
+
+export async function sintetizza(f: FormData) {
+  await richiediAccesso()
+  const id = Number(campo(f, "id")), torna = /^\/(notizia|leggi)\/\d{1,9}$/.exec(campo(f, "torna"))?.[0] ?? "/"
+  let problema = ""
+  try { if (campo(f, "tipo") === "notizia") await analizzaNotizia(id); else await sintetizzaArticolo(id) }
+  catch (e) { console.error("[sintesi]", e); problema = String((e as Error).message).slice(0, 200) }
+  revalidatePath(torna)
+  redirect(problema ? `${torna}?errore=${encodeURIComponent(problema)}` : torna)
 }

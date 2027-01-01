@@ -6,7 +6,7 @@ import { aggiornaPodcast } from "./podcast.ts"
 import { suggerisci } from "./suggerimenti.ts"
 import type { Feed } from "./testate.ts"
 import { oreDaLeggere } from "./temi.ts"
-import { analizza, haClaude, stessoEvento, traduci, STILE_BASE, type Analisi } from "./ai.ts"
+import { analizza, riassumiArticolo, type SintesiArticolo, haClaude, stessoEvento, traduci, STILE_BASE, type Analisi } from "./ai.ts"
 
 type Fonte = { id: string; nome: string; feed: Feed[] }
 export type Esito = { nuovi: number; notizie: number; analizzate: number; avvisi: string[] }
@@ -114,9 +114,17 @@ async function completa(r: RigaTesto) {
 }
 
 export async function articoloDaLeggere(id: number) {
-  const [r] = await q<RigaTesto & { notizia_id: number | null }>(`${SELEZIONE.replace("a.data FROM", "a.data, a.notizia_id FROM")} WHERE a.id = $1`, [id])
+  const [r] = await q<RigaTesto & { notizia_id: number | null; sintesi: SintesiArticolo | null }>(`${SELEZIONE.replace("a.data FROM", "a.data, a.notizia_id, a.sintesi FROM")} WHERE a.id = $1`, [id])
   if (r) await completa(r)
   return r
+}
+
+// Su richiesta, quindi fuori dal tetto giornaliero delle analisi automatiche
+export async function sintetizzaArticolo(id: number, sintetizzatore = riassumiArticolo) {
+  const a = await articoloDaLeggere(id)
+  if (!a) throw new Error("Articolo non trovato")
+  const s = await sintetizzatore({ fonte: a.fonte, titolo: a.titolo, data: new Date(a.data), testo: a.integrale || a.testo }, (await leggi("stile")) || STILE_BASE, (await leggi("profilo")) ?? "")
+  await q(`UPDATE articoli SET sintesi = $1::jsonb WHERE id = $2`, [JSON.stringify(s), id])
 }
 
 // Gli articoli di una notizia, con il testo completo dove la pagina lo permette

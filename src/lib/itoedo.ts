@@ -37,7 +37,9 @@ export async function salvaNotizia(id: number): Promise<boolean> {
   if (!articoli.length) throw new Error("La notizia non ha articoli")
   const domande = await q<{ domanda: string; risposta: string }>(`SELECT domanda, risposta FROM domande WHERE notizia_id = $1 ORDER BY id`, [id])
   const a = n.analisi
+  const singole = a ? [] : await q<{ sintesi: { sintesi: string; punti: string[] } }>(`SELECT sintesi FROM articoli WHERE notizia_id = $1 AND sintesi IS NOT NULL ORDER BY data, id`, [id])
   const body = [
+    ...singole.map(({ sintesi: s }) => [s.sintesi, ...s.punti.map(p => `- ${p}`)].join("\n")),
     ...(a ? [a.sintesi] : []), ...(a?.per_te ? [`PER TE\n${a.per_te}`] : []),
     ...(a && a.prospettive.length > 1 ? [`COME LA RACCONTANO\n${a.prospettive.map(p => `- ${p.fonte}: ${p.taglio}`).join("\n")}`] : []),
     ...(a?.differenze.length ? [`DOVE NON COINCIDONO\n${a.differenze.map(d => `- ${d}`).join("\n")}`] : []),

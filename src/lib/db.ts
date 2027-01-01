@@ -20,6 +20,7 @@ const SCHEMA = [
   // chiave: l'audio per un episodio, il feed per un podcast. Nascosto: non mi interessa, non si ripropone
   `CREATE TABLE IF NOT EXISTS suggeriti (id serial PRIMARY KEY, chiave text NOT NULL UNIQUE, feed text NOT NULL, nome text NOT NULL, autore text NOT NULL, immagine text, tema text, notizia_id int REFERENCES notizie(id) ON DELETE SET NULL, perche text NOT NULL DEFAULT '', titolo text, testo text, audio text, pagina text, durata int, data timestamptz, trascrizione text, nascosto boolean NOT NULL DEFAULT false, creato timestamptz NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS report (id serial PRIMARY KEY, titolo text NOT NULL, contenuto jsonb NOT NULL, nota int, creato timestamptz NOT NULL DEFAULT now())`,
+  `ALTER TABLE articoli ADD COLUMN IF NOT EXISTS sintesi jsonb`,
   // nota: il numero della nota in ItoEdo, quando è stata salvata
   `ALTER TABLE notizie ADD COLUMN IF NOT EXISTS nota int`,
   `CREATE TABLE IF NOT EXISTS ascolti (trascrizione text PRIMARY KEY, sintesi jsonb NOT NULL)`,
